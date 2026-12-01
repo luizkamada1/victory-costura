@@ -153,6 +153,7 @@ export default function DashboardPage() {
   const tabela = useTabela<Linha>(
     linhas,
     [
+      { id: "ranking", titulo: <span title="Posição pela eficiência (ou pela produtividade, ao ordenar por ela)">Nº</span>, alinhar: "center", largura: 44 },
       { id: "nome", titulo: "Costureira", valor: (l) => l.nome },
       { id: "setor", titulo: "Setor", valor: (l) => l.setor },
       {
@@ -196,6 +197,12 @@ export default function DashboardPage() {
     { id: "eficiencia", direcao: "desc" }
   );
   const visiveis = tabela.visiveis;
+  // ranking entre todas as costureiras do período (filtrar não muda a posição); empate divide a posição
+  const notaRanking = (l: Linha) => (tabela.ordem?.id === "produtividade" ? l.produtividade : l.eficiencia);
+  const posicao = (l: Linha) => {
+    const nota = notaRanking(l);
+    return nota === null ? null : 1 + linhas.filter((o) => (notaRanking(o) ?? -1) > nota).length;
+  };
   const totalDisp = visiveis.reduce((s, l) => s + l.disponivel, 0);
   const totalPrev = visiveis.reduce((s, l) => s + l.previsto, 0);
   const totalAus = visiveis.reduce((s, l) => s + l.ausencias, 0);
@@ -505,6 +512,9 @@ export default function DashboardPage() {
                       data-selecionada={aberto}
                       aria-expanded={aberto}
                     >
+                      <td className="forte num" style={{ textAlign: "center" }}>
+                        {posicao(l) ?? "—"}
+                      </td>
                       <td className="forte quebra">
                         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                           <ChevronRight
@@ -531,7 +541,7 @@ export default function DashboardPage() {
                     </tr>
                     {aberto && (
                       <tr className="detalhe">
-                        <td colSpan={8} style={{ padding: "8px 20px 16px" }}>
+                        <td colSpan={9} style={{ padding: "8px 20px 16px" }}>
                           {l.dias.length ? (
                             <DetalheDias dias={l.dias} />
                           ) : (
@@ -547,7 +557,7 @@ export default function DashboardPage() {
             {visiveis.length > 0 && (
               <tfoot>
                 <tr className="total">
-                  <td colSpan={2}>{tabela.filtrando ? "Total filtrado" : "Total da equipe"}</td>
+                  <td colSpan={3}>{tabela.filtrando ? "Total filtrado" : "Total da equipe"}</td>
                   <td className="direita">{formatarMinutos(totalPrev)}</td>
                   <td className="direita">{totalAus > 0 ? formatarMinutos(totalAus) : "—"}</td>
                   <td className="direita">{formatarMinutos(totalProd)}</td>

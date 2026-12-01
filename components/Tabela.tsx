@@ -221,5 +221,5 @@ export function useTabela<T>(linhas: T[], colunas: Coluna<T>[], ordemInicial: Or
       </div>
     ) : null;
 
-  return { visiveis, thead, rodape, filtrando: filtrosAtivos > 0 };
+  return { visiveis, thead, rodape, ordem, filtrando: filtrosAtivos > 0 };
 }
