@@ -16,6 +16,8 @@ type Resposta = {
   filaInicioDias: number | null;
   filaAgora: number;
   filaAgoraDias: number | null;
+  filaAndamento: number;
+  filaAguardando: number;
   capacidadeDia: number;
   limite: string;
 };
@@ -23,6 +25,7 @@ type Resposta = {
 const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dias = (v: number | null) => (v === null ? "—" : `${n1(v)} ${v >= 0.95 && v < 1.05 ? "dia" : "dias"}`);
+type SituacaoFila = "tudo" | "andamento" | "aguardando";
 const CHAVE_EFICIENCIA = "fila-eficiencia";
 
 /**
@@ -35,6 +38,8 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
   const [erro, setErro] = useState<string | null>(null);
   // eficiência da equipe usada para calcular a fila: 100% = no tempo padrão das operações
   const [eficiencia, setEficiencia] = useState("100");
+  // quais OPs entram no card "Fila hoje"
+  const [situacao, setSituacao] = useState<SituacaoFila>("tudo");
 
   useEffect(() => {
     try {
@@ -70,6 +75,14 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
   const acumulou = (dados?.saldo ?? 0) > 0;
   const variacao =
     dados && dados.filaAgoraDias !== null && dados.filaInicioDias !== null ? dados.filaAgoraDias - dados.filaInicioDias : null;
+  const filaMin = !dados
+    ? 0
+    : situacao === "andamento"
+      ? dados.filaAndamento
+      : situacao === "aguardando"
+        ? dados.filaAguardando
+        : dados.filaAgora;
+  const filaDias = dados && dados.capacidadeDia > 0 ? filaMin / dados.capacidadeDia : null;
   const diasGrafico = (dados?.dias ?? []).map((d) => ({ ...d, fila: d.fila * fator, filaDias: ajustar(d.filaDias) }));
 
   return (
@@ -121,11 +134,23 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
             />
             <span>%</span>
           </span>
-          <strong>{dados ? dias(ajustar(dados.filaAgoraDias)) : "—"}</strong>
+          <div className="fila-valor">
+            <strong>{dados ? dias(ajustar(filaDias)) : "—"}</strong>
+            <select
+              className="entrada"
+              value={situacao}
+              onChange={(e) => setSituacao(e.target.value as SituacaoFila)}
+              aria-label="Quais OPs entram na fila de hoje"
+            >
+              <option value="tudo">Tudo</option>
+              <option value="andamento">Em andamento</option>
+              <option value="aguardando">Aguardando</option>
+            </select>
+          </div>
           <span className="kpi-nota">
-            {dados ? `${formatarMinutos(dados.filaAgora * fator)} de costura` : ""}
-            {variacao !== null && dados?.filaInicioDias !== null ? ` · era ${dias(ajustar(dados!.filaInicioDias))}` : ""}
-            {ef !== 100 && dados ? ` · ${formatarMinutos(dados.filaAgora)} no tempo padrão` : ""}
+            {dados ? `${formatarMinutos(filaMin * fator)} de costura` : ""}
+            {situacao === "tudo" && variacao !== null && dados?.filaInicioDias !== null ? ` · era ${dias(ajustar(dados!.filaInicioDias))}` : ""}
+            {ef !== 100 && dados ? ` · ${formatarMinutos(filaMin)} no tempo padrão` : ""}
           </span>
         </div>
       </div>
@@ -133,7 +158,7 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
       <h3 className="detalhe-titulo" style={{ marginTop: 14 }}>
         Fila ao fim de cada dia útil{" "}
         <span className="fraco" style={{ fontWeight: 400 }}>
-          · em dias de trabalho{ef !== 100 ? `, a ${ef.toLocaleString("pt-BR")}% de eficiência` : ""}
+          · {situacao !== "tudo" ? "fila inteira, " : ""}em dias de trabalho{ef !== 100 ? `, a ${ef.toLocaleString("pt-BR")}% de eficiência` : ""}
         </span>
       </h3>
       <GraficoFila dias={diasGrafico} carregando={carregando} />

@@ -73,12 +73,23 @@ export async function GET(req: NextRequest) {
     const entradaDia = new Map<string, number>();
     const saidaDia = new Map<string, number>();
     let filaAgora = 0;
+    // situação da OP como no quadro de Produção: com algum cupom apontado = em andamento; sem nenhum = aguardando
+    const opDoTicket = new Map(tickets.map((t) => [t.id, t.op.trim()]));
+    const opsIniciadas = new Set<string>();
+    for (const c of cupons) {
+      const op = opDoTicket.get(c.ticket_id);
+      if (c.costureira_id !== null && op !== undefined) opsIniciadas.add(op);
+    }
+    let filaAndamento = 0;
     for (const c of cupons) {
       const min = Number(c.minutos_total) || 0;
       const gerado = geradoEm.get(c.ticket_id);
       if (gerado) entradaDia.set(gerado, (entradaDia.get(gerado) ?? 0) + min);
       if (c.costureira_id !== null && c.data_producao) saidaDia.set(c.data_producao, (saidaDia.get(c.data_producao) ?? 0) + min);
-      if (c.costureira_id === null) filaAgora += min;
+      if (c.costureira_id === null) {
+        filaAgora += min;
+        if (opsIniciadas.has(opDoTicket.get(c.ticket_id) ?? "")) filaAndamento += min;
+      }
     }
 
     // fila ao fim do dia anterior ao período: tudo o que entrou antes menos tudo o que saiu antes
@@ -122,6 +133,8 @@ export async function GET(req: NextRequest) {
       filaInicioDias: emDias(Math.max(0, filaInicio)),
       filaAgora,
       filaAgoraDias: emDias(filaAgora),
+      filaAndamento,
+      filaAguardando: filaAgora - filaAndamento,
       capacidadeDia,
       limite,
     });
