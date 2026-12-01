@@ -1989,6 +1989,26 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* itens: janela para criar operações sem sair do cadastro */
+/* peças prontas num dia (clique na barra do gráfico) */
+.modal-pecas-dia {
+  width: min(960px, calc(100vw - 32px));
+}
+
+.pecas-dia-tabela {
+  overflow: auto;
+  min-height: 0;
+}
+
+.barra-clicavel {
+  cursor: pointer;
+  outline: none;
+}
+
+.barra-clicavel:focus-visible .barra-pecas {
+  stroke: var(--rosa);
+  stroke-width: 3px;
+}
+
 .modal-largo {
   width: min(720px, calc(100vw - 32px));
 }

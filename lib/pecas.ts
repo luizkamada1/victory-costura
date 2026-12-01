@@ -2,7 +2,26 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarTodos, emBlocos } from "@/lib/producao-api";
 import { Parte } from "@/lib/producao";
 
-export type PecasDia = { data: string; pecas: number; conjuntos: number; superior: number; inferior: number };
+// o que ficou pronto num dia, por OP + referência + cor
+export type ItemDoDia = {
+  op: string;
+  referencia: string;
+  nome: string | null;
+  cor: string | null;
+  tamanhos: string[]; // só os das peças prontas no dia
+  superior: number;
+  inferior: number;
+  pecas: number;
+  conjuntos: number;
+};
+export type PecasDia = {
+  data: string;
+  pecas: number;
+  conjuntos: number;
+  superior: number;
+  inferior: number;
+  itens?: ItemDoDia[];
+};
 export type PecasReferencia = { referencia: string; nome: string | null; pecas: number };
 export type ResumoPecas = { porDia: PecasDia[]; porReferencia: PecasReferencia[]; total: number; totalConjuntos: number };
 
@@ -95,6 +114,9 @@ export async function calcularPecas(
   };
   const dentro = (dia: string) => dia >= inicio && dia <= fim;
 
+  const base = (t: TicketLido) => [t.op, t.referencia, t.cor ?? ""].join("|");
+  const itensPorDia = new Map<string, Map<string, ItemDoDia>>();
+
   // peças: cada parte pronta no período conta como peça
   const porReferencia = new Map<string, PecasReferencia>();
   for (const t of tickets) {
@@ -104,6 +126,23 @@ export async function calcularPecas(
       const linha = linhaDo(dia);
       linha.pecas += t.quantidade;
       linha[p] += t.quantidade;
+      const itens = itensPorDia.get(dia) ?? new Map<string, ItemDoDia>();
+      itensPorDia.set(dia, itens);
+      const item: ItemDoDia = itens.get(base(t)) ?? {
+        op: t.op,
+        referencia: t.referencia,
+        nome: t.nome_item,
+        cor: t.cor,
+        tamanhos: [],
+        superior: 0,
+        inferior: 0,
+        pecas: 0,
+        conjuntos: 0,
+      };
+      item[p] += t.quantidade;
+      item.pecas += t.quantidade;
+      if (t.tamanho && !item.tamanhos.includes(t.tamanho)) item.tamanhos.push(t.tamanho);
+      itens.set(base(t), item);
       const r = porReferencia.get(t.referencia) ?? { referencia: t.referencia, nome: t.nome_item, pecas: 0 };
       r.pecas += t.quantidade;
       porReferencia.set(t.referencia, r);
@@ -111,7 +150,6 @@ export async function calcularPecas(
   }
 
   // conjuntos: junta as partes por OP + referência + cor (+ tamanho, quando as partes têm os mesmos tamanhos)
-  const base = (t: TicketLido) => [t.op, t.referencia, t.cor ?? ""].join("|");
   const tamanhosPorParte = new Map<string, Map<Parte, Set<string>>>();
   for (const t of tickets) {
     const m = tamanhosPorParte.get(base(t)) ?? new Map<Parte, Set<string>>();
@@ -128,11 +166,11 @@ export async function calcularPecas(
     porTamanho.set(k, conjuntos.every((s) => s === conjuntos[0]));
   });
 
-  type Grupo = { partes: Set<Parte>; dias: Map<string, Partial<Record<Parte, number>>> };
+  type Grupo = { base: string; partes: Set<Parte>; dias: Map<string, Partial<Record<Parte, number>>> };
   const grupos = new Map<string, Grupo>();
   for (const t of tickets) {
     const k = porTamanho.get(base(t)) ? `${base(t)}|${t.tamanho ?? ""}` : base(t);
-    const g = grupos.get(k) ?? { partes: new Set<Parte>(), dias: new Map() };
+    const g = grupos.get(k) ?? { base: base(t), partes: new Set<Parte>(), dias: new Map() };
     for (const p of t.partes ?? []) {
       g.partes.add(p);
       const dia = prontaEm.get(`${t.id}|${p}`);
@@ -154,11 +192,20 @@ export async function calcularPecas(
       const completos = Math.min(...partes.map((p) => acumulado[p] ?? 0));
       const novos = completos - antes;
       antes = completos;
-      if (novos > 0 && dentro(dia)) linhaDo(dia).conjuntos += novos;
+      if (novos > 0 && dentro(dia)) {
+        linhaDo(dia).conjuntos += novos;
+        const item = itensPorDia.get(dia)?.get(g.base);
+        if (item) item.conjuntos += novos;
+      }
     }
   });
 
   const dias = Array.from(porDia.values()).sort((a, b) => a.data.localeCompare(b.data));
+  for (const d of dias) {
+    d.itens = Array.from(itensPorDia.get(d.data)?.values() ?? []).sort(
+      (a, b) => a.op.localeCompare(b.op, "pt-BR", { numeric: true }) || a.referencia.localeCompare(b.referencia) || (a.cor ?? "").localeCompare(b.cor ?? "")
+    );
+  }
   return {
     porDia: dias,
     porReferencia: Array.from(porReferencia.values()).sort((a, b) => b.pecas - a.pecas),

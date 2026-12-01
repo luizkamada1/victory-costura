@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DIAS_SEMANA, diaSemana } from "@/lib/producao";
 import type { PecasDia } from "@/lib/pecas";
+import PecasDoDia from "@/components/PecasDoDia";
 
 const ALTURA_UTIL = 132;
 const M = { topo: 22, direita: 56, baixo: 28, esquerda: 44 };
@@ -17,11 +18,12 @@ function passoBonito(max: number) {
   return 10 * pot;
 }
 
-/** Peças produzidas por dia: uma barra por dia apurado, o valor em cima e a linha da média. */
+/** Peças produzidas por dia: uma barra por dia apurado, o valor em cima e a linha da média. Clicar na barra lista as peças do dia. */
 export default function GraficoPecas({ dias, carregando }: { dias: PecasDia[]; carregando?: boolean }) {
   const caixa = useRef<HTMLDivElement>(null);
   const [largura, setLargura] = useState(640);
   const [ativo, setAtivo] = useState<number | null>(null);
+  const [aberto, setAberto] = useState<PecasDia | null>(null); // dia clicado
 
   useEffect(() => {
     const el = caixa.current;
@@ -66,7 +68,7 @@ export default function GraficoPecas({ dias, carregando }: { dias: PecasDia[]; c
       <svg
         width={largura}
         height={altura}
-        role="img"
+        role="group"
         aria-label={`Peças produzidas em ${dias.length} dias. Média de ${n(Math.round(media))} por dia.`}
       >
         {marcas.map((m) => (
@@ -87,6 +89,17 @@ export default function GraficoPecas({ dias, carregando }: { dias: PecasDia[]; c
               key={p.data}
               onPointerEnter={() => setAtivo(i)}
               onPointerLeave={() => setAtivo(null)}
+              onClick={() => setAberto(p)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setAberto(p);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              className="barra-clicavel"
+              aria-label={`${diaMes(p.data)}: ${n(p.pecas)} peças. Ver quais peças ficaram prontas`}
               style={{ opacity: ativo !== null && ativo !== i ? 0.5 : 1, transition: "opacity 120ms ease" }}
             >
               <rect x={M.esquerda + faixa * i} y={M.topo} width={faixa} height={ALTURA_UTIL} fill="transparent" />
@@ -143,6 +156,7 @@ export default function GraficoPecas({ dias, carregando }: { dias: PecasDia[]; c
           <span>{n(d.inferior)} Inf</span>
         </div>
       )}
+      {aberto && <PecasDoDia key={aberto.data} dia={aberto} onFechar={() => setAberto(null)} />}
     </div>
   );
 }
