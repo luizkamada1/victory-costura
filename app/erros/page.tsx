@@ -9,7 +9,10 @@ import { PRESETS, periodo } from "@/lib/periodos";
 import { CupomBusca, ErroCostura, TIPOS_ERRO } from "@/lib/erros";
 
 type Busca = { op: string; cupomId: number | null; cupons: CupomBusca[] };
-type Resposta = { erros: ErroCostura[]; costurado: Record<string, number>; tipos: string[]; sql?: string };
+type Resposta = { erros: ErroCostura[]; costurado: Record<string, number>; totalCosturado: number; tipos: string[]; sql?: string };
+
+// os apontamentos entram no dia seguinte: em 30 dias sempre há produção para comparar
+const PRESETS_ERROS: [string, string][] = [...PRESETS, ["30dias", "Últimos 30 dias"]];
 
 const n = (v: number) => v.toLocaleString("pt-BR");
 const pecasTexto = (v: number) => `${n(v)} ${v === 1 ? "peça" : "peças"}`;
@@ -27,8 +30,8 @@ function opcoesDeQuem(cupons: CupomBusca[]) {
 }
 
 export default function ErrosPage() {
-  const [[inicio, fim], setPeriodo] = useState<[string, string]>(periodo("mes"));
-  const [preset, setPreset] = useState("mes");
+  const [[inicio, fim], setPeriodo] = useState<[string, string]>(periodo("30dias"));
+  const [preset, setPreset] = useState("30dias");
   const [dados, setDados] = useState<Resposta | null>(null);
   const [costureiras, setCostureiras] = useState<Costureira[]>([]);
   const [carregando, setCarregando] = useState(false);
@@ -212,6 +215,7 @@ export default function ErrosPage() {
   const nomeDe = new Map(erros.filter((e) => e.costureira_id !== null).map((e) => [String(e.costureira_id), e.costureira ?? ""]));
   // a posição é só de quem foi identificada
   const ranking = porCostureira.filter(([id]) => id).map(([id, q]) => ({ id, nome: nomeDe.get(id) ?? id, q, costurado: dados?.costurado[id] ?? 0 }));
+  const totalCosturado = dados?.totalCosturado ?? 0;
   const semNome = porCostureira.find(([id]) => !id)?.[1] ?? 0;
   const tipos = distintos([...(dados?.tipos ?? []), ...TIPOS_ERRO], (t) => t.toLowerCase()).sort((a, b) => a.localeCompare(b, "pt-BR"));
 
@@ -358,7 +362,7 @@ export default function ErrosPage() {
 
       <section className="bloco periodo">
         <div className="periodo-fichas" role="group" aria-label="Período">
-          {PRESETS.map(([id, rotulo]) => (
+          {PRESETS_ERROS.map(([id, rotulo]) => (
             <button
               key={id}
               type="button"
@@ -401,27 +405,33 @@ export default function ErrosPage() {
         </div>
       </section>
 
+      <section className="bloco" aria-busy={carregando}>
+        <div className="capacidade-kpis erros-kpis num" style={{ opacity: carregando ? 0.5 : 1 }}>
+          <div>
+            <span className="indicador-rotulo">Peças com erro</span>
+            <strong>{dados ? n(totalPecas) : "—"}</strong>
+            <span className="kpi-nota">
+              em {n(erros.length)} {erros.length === 1 ? "registro" : "registros"}
+            </span>
+          </div>
+          <div>
+            <span className="indicador-rotulo">Peças costuradas</span>
+            <strong>{dados ? n(totalCosturado) : "—"}</strong>
+            <span className="kpi-nota">com algum cupom apontado no período</span>
+          </div>
+          <div>
+            <span className="indicador-rotulo">Percentual de erro</span>
+            <strong>{totalCosturado > 0 ? pct(totalPecas / totalCosturado) : "—"}</strong>
+            <span className="kpi-nota">
+              {totalCosturado > 0 ? `${n(totalPecas)} de ${n(totalCosturado)} peças` : "nada apontado neste período"}
+            </span>
+          </div>
+        </div>
+      </section>
+
       {erros.length > 0 && (
         <div className="erros-dupla" aria-busy={carregando}>
-          <section className="bloco">
-            <div className="bloco-cabecalho">
-              <div>
-                <h2>Por costureira</h2>
-                <p className="bloco-descricao">Peças com erro e a % sobre as peças de todas as operações que ela costurou no período.</p>
-              </div>
-            </div>
-            <Barras
-              itens={[
-                ...ranking.map((r, i) => ({
-                  chave: r.id,
-                  nome: `${i > 0 && ranking[i - 1].q === r.q ? ranking.findIndex((x) => x.q === r.q) + 1 : i + 1}. ${r.nome}`,
-                  valor: r.q,
-                  nota: r.costurado > 0 ? pct(r.q / r.costurado) : "",
-                })),
-                ...(semNome ? [{ chave: "sem", nome: SEM_NOME, valor: semNome, nota: "" }] : []),
-              ]}
-            />
-          </section>
+          <ErrosPorCostureira linhas={ranking} semNome={semNome} />
           <section className="bloco">
             <div className="bloco-cabecalho">
               <div>
@@ -483,6 +493,63 @@ export default function ErrosPage() {
         )}
       </section>
     </ProducaoLayout>
+  );
+}
+
+type LinhaCostureira = { id: string; nome: string; q: number; costurado: number };
+
+/** Quanto cada costureira errou: peças com erro ÷ peças que ela costurou no período. */
+function ErrosPorCostureira({ linhas, semNome }: { linhas: LinhaCostureira[]; semNome: number }) {
+  const taxa = (l: LinhaCostureira) => (l.costurado > 0 ? l.q / l.costurado : null);
+  const tabela = useTabela<LinhaCostureira>(
+    linhas,
+    [
+      { id: "nome", titulo: "Costureira", valor: (l) => l.nome },
+      { id: "errou", titulo: "Errou", alinhar: "right", valor: (l) => l.q },
+      { id: "fez", titulo: "Fez", alinhar: "right", valor: (l) => l.costurado },
+      {
+        id: "taxa",
+        titulo: "% de erro",
+        alinhar: "right",
+        valor: (l) => (taxa(l) === null ? null : Math.round(taxa(l)! * 10000) / 100),
+        texto: (l) => (taxa(l) === null ? "—" : pct(taxa(l)!)),
+      },
+    ],
+    { id: "errou", direcao: "desc" }
+  );
+  return (
+    <section className="bloco">
+      <div className="bloco-cabecalho">
+        <div>
+          <h2>Por costureira</h2>
+          <p className="bloco-descricao">Peças que errou, peças que fez no período e o percentual (errou ÷ fez).</p>
+        </div>
+      </div>
+      <div className="tabela-caixa">
+        <table className="tabela tabela-compacta">
+          {tabela.thead}
+          <tbody>
+            {tabela.visiveis.map((l) => (
+              <tr key={l.id}>
+                <td className="forte quebra">{l.nome}</td>
+                <td className="direita num forte">{n(l.q)}</td>
+                <td className="direita num">{l.costurado > 0 ? n(l.costurado) : "—"}</td>
+                <td className="direita num forte">{taxa(l) === null ? "—" : pct(taxa(l)!)}</td>
+              </tr>
+            ))}
+            {semNome > 0 && !tabela.filtrando && (
+              <tr>
+                <td className="fraco">{SEM_NOME}</td>
+                <td className="direita num">{n(semNome)}</td>
+                <td className="direita">—</td>
+                <td className="direita">—</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        {tabela.rodape}
+      </div>
+    </section>
   );
 }
 

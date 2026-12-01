@@ -3459,11 +3459,27 @@ input[type="number"]::-webkit-inner-spin-button {
   }
 }
 
+.capacidade-kpis.erros-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .capacidade-kpis.erros-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .erros-dupla {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
   gap: 0 18px;
   align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .erros-dupla {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .sql-aviso {

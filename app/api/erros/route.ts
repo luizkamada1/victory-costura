@@ -65,16 +65,16 @@ export async function GET(req: NextRequest) {
         buscarTodos<{ tipo: string }>((de, ate) => supabase.from("erros_costura").select("tipo").order("id").range(de, ate)),
       ]);
     } catch (e) {
-      if (semTabela(e)) return NextResponse.json({ erros: [], costurado: {}, tipos: [], sql: SQL_ERROS });
+      if (semTabela(e)) return NextResponse.json({ erros: [], costurado: {}, totalCosturado: 0, tipos: [], sql: SQL_ERROS });
       throw e;
     }
 
     const [costureirasResp, cupons] = await Promise.all([
       supabase.from("costureiras").select("id, nome"),
-      buscarTodos<{ costureira_id: number; quantidade: number }>((de, ate) =>
+      buscarTodos<{ costureira_id: number; ticket_id: number; parte: string; quantidade: number }>((de, ate) =>
         supabase
           .from("ticket_operacoes")
-          .select("costureira_id, quantidade")
+          .select("costureira_id, ticket_id, parte, quantidade")
           .gte("data_producao", inicio)
           .lte("data_producao", fim)
           .not("costureira_id", "is", null)
@@ -84,9 +84,22 @@ export async function GET(req: NextRequest) {
     ]);
     if (costureirasResp.error) throw costureirasResp.error;
     const nomes = new Map((costureirasResp.data ?? []).map((c) => [c.id as number, c.nome as string]));
-    // peças que passaram pela costureira, somando todas as operações que ela fez
+    // peças que cada uma costurou: a parte de um ticket conta uma vez, mesmo que ela tenha feito várias
+    // operações nela (e uma vez no total, mesmo que várias pessoas tenham trabalhado nela)
     const costurado: Record<number, number> = {};
-    for (const c of cupons) costurado[c.costureira_id] = (costurado[c.costureira_id] ?? 0) + c.quantidade;
+    let totalCosturado = 0;
+    const vistos = new Set<string>();
+    for (const c of cupons) {
+      const parte = `${c.ticket_id}|${c.parte}`;
+      if (!vistos.has(parte)) {
+        vistos.add(parte);
+        totalCosturado += c.quantidade;
+      }
+      if (!vistos.has(`${parte}|${c.costureira_id}`)) {
+        vistos.add(`${parte}|${c.costureira_id}`);
+        costurado[c.costureira_id] = (costurado[c.costureira_id] ?? 0) + c.quantidade;
+      }
+    }
 
     const erros: ErroCostura[] = linhas.map(({ ticket_operacoes: cupom, ...l }) => {
       // o cupom manda: se o apontamento for corrigido, o erro acompanha
@@ -98,7 +111,7 @@ export async function GET(req: NextRequest) {
         aguardandoApontamento: id === null && l.ticket_operacao_id !== null,
       };
     });
-    return NextResponse.json({ erros, costurado, tipos: Array.from(new Set(tiposUsados.map((t) => t.tipo))) });
+    return NextResponse.json({ erros, costurado, totalCosturado, tipos: Array.from(new Set(tiposUsados.map((t) => t.tipo))) });
   } catch (err) {
     return respostaErro(err);
   }

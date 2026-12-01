@@ -19,6 +19,8 @@ export function periodo(preset: string): [string, string] {
       const segunda = somarDias(hoje, -((diaSemana(hoje) + 6) % 7) - 7);
       return [segunda, somarDias(segunda, 6)];
     }
+    case "30dias":
+      return [somarDias(hoje, -29), hoje];
     case "mes":
       return [`${hoje.slice(0, 7)}-01`, hoje];
     case "mes-passado": {
