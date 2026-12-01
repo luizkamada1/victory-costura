@@ -1522,6 +1522,14 @@ input[type="checkbox"] {
   font-variant-numeric: tabular-nums;
 }
 
+/* contorno branco: o valor continua legível por cima da linha da média */
+.rotulo-contorno {
+  paint-order: stroke;
+  stroke: var(--superficie);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
 .grafico-rotulo-barra.fraco-svg {
   fill: var(--tinta-3);
   font-weight: 500;
@@ -1658,18 +1666,42 @@ input[type="checkbox"] {
   position: relative;
 }
 
+/* cards que trocam o gráfico de baixo */
+.capacidade-kpis > .kpi-clicavel {
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow 150ms ease;
+}
+
+.capacidade-kpis > .kpi-clicavel:hover {
+  box-shadow: inset 0 0 0 1px var(--rosa-nervura);
+}
+
+.capacidade-kpis > .kpi-clicavel.ativo {
+  box-shadow: inset 0 0 0 2px var(--rosa);
+}
+
+.kpi-botao {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .capacidade-kpis .fila-valor {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
-  margin: 2px -4px 2px 0;
+  margin: 9px -4px 2px 0;
 }
 
 .fila-valor select.entrada {
   width: auto;
-  height: 30px;
+  height: 27px;
   padding: 0 22px 0 8px;
   background-position: right 4px center;
   font-size: 12.5px;
@@ -1677,13 +1709,13 @@ input[type="checkbox"] {
 
 .fila-eficiencia {
   position: absolute;
-  top: 8px;
+  top: 6px;
   right: 10px;
 }
 
 .fila-eficiencia.entrada-sufixo .entrada {
   width: 72px;
-  height: 30px;
+  height: 27px;
   padding: 0 26px 0 10px;
   font-size: 13.5px;
   text-align: right;

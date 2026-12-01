@@ -25,6 +25,7 @@ type Resposta = {
 const n1 = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const dias = (v: number | null) => (v === null ? "—" : `${n1(v)} ${v >= 0.95 && v < 1.05 ? "dia" : "dias"}`);
+type TipoGrafico = "entrou" | "saiu" | "fila";
 type SituacaoFila = "tudo" | "andamento" | "aguardando";
 const CHAVE_EFICIENCIA = "fila-eficiencia";
 
@@ -38,6 +39,8 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
   const [erro, setErro] = useState<string | null>(null);
   // eficiência da equipe usada para calcular a fila: 100% = no tempo padrão das operações
   const [eficiencia, setEficiencia] = useState("100");
+  // gráfico mostrado embaixo; troca ao clicar no card
+  const [grafico, setGrafico] = useState<TipoGrafico>("fila");
   // quais OPs entram no card "Fila hoje"
   const [situacao, setSituacao] = useState<SituacaoFila>("tudo");
 
@@ -83,6 +86,18 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
         ? dados.filaAguardando
         : dados.filaAgora;
   const filaDias = dados && dados.capacidadeDia > 0 ? filaMin / dados.capacidadeDia : null;
+  // card que abre um gráfico: clica em qualquer ponto dele, menos nos campos
+  const cardGrafico = (tipo: TipoGrafico, classe = "") => ({
+    className: `kpi-clicavel ${grafico === tipo ? "ativo" : ""} ${classe}`.trim(),
+    onClick: (e: React.MouseEvent<HTMLDivElement>) => {
+      if (!(e.target as HTMLElement).closest("input, select, .entrada-sufixo")) setGrafico(tipo);
+    },
+  });
+  const rotuloGrafico = (tipo: TipoGrafico, texto: string) => (
+    <button type="button" className="indicador-rotulo kpi-botao" aria-pressed={grafico === tipo} title="Ver o gráfico">
+      {texto}
+    </button>
+  );
   const diasGrafico = (dados?.dias ?? []).map((d) => ({ ...d, fila: d.fila * fator, filaDias: ajustar(d.filaDias) }));
 
   return (
@@ -101,13 +116,13 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
       {erro && <p className="fraco">{erro}</p>}
 
       <div className="capacidade-kpis num" style={{ opacity: carregando ? 0.5 : 1 }}>
-        <div>
-          <span className="indicador-rotulo">Entrou</span>
+        <div {...cardGrafico("entrou")}>
+          {rotuloGrafico("entrou", "Entrou")}
           <strong>{dados ? formatarMinutos(dados.entrou) : "—"}</strong>
           <span className="kpi-nota">{dados ? `${dados.pecasEntrada.toLocaleString("pt-BR")} peças` : ""}</span>
         </div>
-        <div>
-          <span className="indicador-rotulo">Saiu</span>
+        <div {...cardGrafico("saiu")}>
+          {rotuloGrafico("saiu", "Saiu")}
           <strong>{dados ? formatarMinutos(dados.saiu) : "—"}</strong>
           <span className="kpi-nota">{pecasSaida.toLocaleString("pt-BR")} peças prontas</span>
         </div>
@@ -118,8 +133,8 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
           </strong>
           <span className="kpi-nota">{dados ? (acumulou ? "a fila cresceu" : dados.saldo < 0 ? "a fila diminuiu" : "fila igual") : ""}</span>
         </div>
-        <div className="fila-hoje">
-          <span className="indicador-rotulo">Fila hoje</span>
+        <div {...cardGrafico("fila", "fila-hoje")}>
+          {rotuloGrafico("fila", "Fila hoje")}
           <span className="entrada-sufixo fila-eficiencia" title="Eficiência da equipe usada no cálculo da fila">
             <input
               className="entrada num"
@@ -156,18 +171,139 @@ export default function CapacidadeCostura({ inicio, fim, pecasSaida }: { inicio:
       </div>
 
       <h3 className="detalhe-titulo" style={{ marginTop: 14 }}>
-        Fila ao fim de cada dia útil{" "}
+        {grafico === "entrou" ? "Entrou por dia" : grafico === "saiu" ? "Saiu por dia" : "Fila ao fim de cada dia útil"}{" "}
         <span className="fraco" style={{ fontWeight: 400 }}>
-          · {situacao !== "tudo" ? "fila inteira, " : ""}em dias de trabalho{ef !== 100 ? `, a ${ef.toLocaleString("pt-BR")}% de eficiência` : ""}
+          {grafico === "entrou" && "· horas de costura dos tickets gerados no dia"}
+          {grafico === "saiu" && "· horas de costura dos cupons apontados no dia"}
+          {grafico === "fila" && <>· {situacao !== "tudo" ? "fila inteira, " : ""}em dias de trabalho{ef !== 100 ? `, a ${ef.toLocaleString("pt-BR")}% de eficiência` : ""}</>}
         </span>
       </h3>
-      <GraficoFila dias={diasGrafico} carregando={carregando} />
+      {grafico === "fila" ? (
+        <GraficoFila dias={diasGrafico} carregando={carregando} />
+      ) : (
+        <GraficoHoras key={grafico} tipo={grafico} dias={dados?.dias ?? []} carregando={carregando} />
+      )}
     </section>
   );
 }
 
 const ALTURA = 170;
 const M = { topo: 16, direita: 56, baixo: 28, esquerda: 44 };
+
+/** Horas de costura que entraram (ou saíram) em cada dia: uma barra por dia e a linha da média. */
+function GraficoHoras({ tipo, dias: pontos, carregando }: { tipo: "entrou" | "saiu"; dias: DiaCapacidade[]; carregando?: boolean }) {
+  const caixa = useRef<HTMLDivElement>(null);
+  const [largura, setLargura] = useState(640);
+  const [ativo, setAtivo] = useState<number | null>(null);
+
+  const valores = pontos.map((p) => (tipo === "entrou" ? p.entrada : p.saida) / 60);
+  const vazio = !valores.some((v) => v > 0);
+
+  useEffect(() => {
+    const el = caixa.current;
+    if (!el) return;
+    const obs = new ResizeObserver(([e]) => setLargura(Math.max(280, e.contentRect.width)));
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [vazio]);
+
+  if (vazio) {
+    return (
+      <div ref={caixa} className="grafico">
+        <div className="vazio" style={{ height: ALTURA, display: "grid", placeContent: "center" }}>
+          <strong>{tipo === "entrou" ? "Nada entrou neste período" : "Nada saiu neste período"}</strong>
+          {tipo === "entrou" ? "Aparece quando houver tickets gerados." : "Aparece quando houver cupons apontados."}
+        </div>
+      </div>
+    );
+  }
+
+  // escala redonda, em horas
+  const bruto = Math.max(...valores, 1) / 4;
+  const pot = Math.pow(10, Math.floor(Math.log10(bruto)));
+  const passo = ([1, 2, 2.5, 5].find((m) => m * pot >= bruto) ?? 10) * pot;
+  const topo = Math.ceil(Math.max(...valores, 1) / passo) * passo;
+  const marcas = Array.from({ length: Math.round(topo / passo) + 1 }, (_, i) => i * passo);
+  const larguraUtil = largura - M.esquerda - M.direita;
+  const alturaUtil = ALTURA - M.topo - M.baixo;
+  const faixa = larguraUtil / pontos.length;
+  const larguraBarra = Math.min(44, faixa * 0.64);
+  const y = (v: number) => M.topo + alturaUtil - (v / topo) * alturaUtil;
+  const centro = (i: number) => M.esquerda + faixa * i + faixa / 2;
+  const media = valores.reduce((s, v) => s + v, 0) / valores.length;
+  const passoDatas = Math.max(1, Math.ceil((pontos.length * 46) / larguraUtil));
+  const p = ativo !== null ? pontos[ativo] : null;
+  const dicaEsquerda = ativo !== null ? Math.min(Math.max(centro(ativo) - 85, 0), largura - 170) : 0;
+
+  return (
+    <div ref={caixa} className="grafico" style={{ opacity: carregando ? 0.5 : 1 }}>
+      <svg
+        width={largura}
+        height={ALTURA}
+        role="img"
+        aria-label={`Horas de costura que ${tipo === "entrou" ? "entraram" : "saíram"} por dia. Média de ${formatarMinutos(media * 60)} por dia.`}
+      >
+        {marcas.map((m) => (
+          <g key={m}>
+            <line x1={M.esquerda} x2={largura - M.direita} y1={y(m)} y2={y(m)} className="grafico-grade" />
+            <text x={M.esquerda - 8} y={y(m)} className="grafico-eixo" textAnchor="end" dominantBaseline="middle">
+              {m.toLocaleString("pt-BR")}h
+            </text>
+          </g>
+        ))}
+        {pontos.length > 1 && (
+          <>
+            <line x1={M.esquerda} x2={largura - M.direita} y1={y(media)} y2={y(media)} className="grafico-media" style={{ pointerEvents: "none" }} />
+            <text x={largura - M.direita + 6} y={y(media)} className="grafico-eixo" dominantBaseline="middle">
+              média
+            </text>
+          </>
+        )}
+        {pontos.map((pt, i) => {
+          const v = valores[i];
+          const h = y(0) - y(v);
+          const x = centro(i) - larguraBarra / 2;
+          const raio = Math.min(4, h, larguraBarra / 2);
+          return (
+            <g
+              key={pt.data}
+              onPointerEnter={() => setAtivo(i)}
+              onPointerLeave={() => setAtivo(null)}
+              style={{ opacity: ativo !== null && ativo !== i ? 0.5 : 1, transition: "opacity 120ms ease" }}
+            >
+              <rect x={M.esquerda + faixa * i} y={M.topo} width={faixa} height={alturaUtil} fill="transparent" />
+              {h > 0 && (
+                <path
+                  className="barra-pecas"
+                  d={`M${x},${y(0)} V${y(v) + raio} Q${x},${y(v)} ${x + raio},${y(v)} H${x + larguraBarra - raio} Q${x + larguraBarra},${y(v)} ${x + larguraBarra},${y(v) + raio} V${y(0)} Z`}
+                />
+              )}
+              {faixa >= 40 && v > 0 && (
+                <text x={centro(i)} y={y(v) - 5} className="grafico-rotulo-barra rotulo-contorno" textAnchor="middle">
+                  {formatarMinutos(v * 60)}
+                </text>
+              )}
+              {(pontos.length - 1 - i) % passoDatas === 0 && (
+                <text x={centro(i)} y={ALTURA - 8} className="grafico-eixo" textAnchor="middle">
+                  {diaMes(pt.data)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {p && ativo !== null && (
+        <div className="grafico-dica" style={{ width: 170, left: dicaEsquerda, top: Math.max(0, y(valores[ativo]) - 76) }}>
+          <strong>{formatarMinutos(valores[ativo] * 60)}</strong>
+          <span>
+            {diaMes(p.data)} · {DIAS_SEMANA[diaSemana(p.data)]}
+          </span>
+          <span>Média {formatarMinutos(media * 60)} por dia</span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function GraficoFila({ dias: pontos, carregando }: { dias: DiaCapacidade[]; carregando?: boolean }) {
   const caixa = useRef<HTMLDivElement>(null);
