@@ -2389,9 +2389,50 @@ input[type="number"]::-webkit-inner-spin-button {
 }
 
 /* Em andamento: escolha da ordem dos cartões */
-.kanban-ordem {
-  display: block;
+.kanban-controles {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
   margin-top: 4px;
+}
+
+/* eficiência da equipe no tempo da coluna */
+.kanban-eficiencia {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 6px;
+  background: var(--superficie);
+  font-size: 12px;
+  color: var(--tinta-3);
+}
+
+.kanban-eficiencia:focus-within {
+  box-shadow: 0 0 0 2px var(--rosa);
+}
+
+.kanban-eficiencia input {
+  width: 28px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  color: var(--tinta);
+  text-align: right;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.kanban-eficiencia input::-webkit-inner-spin-button,
+.kanban-eficiencia input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.kanban-ordem {
+  width: 126px;
   padding: 2px 4px;
   border: 0;
   border-radius: 6px;

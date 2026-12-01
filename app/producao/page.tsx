@@ -9,6 +9,9 @@ import { Costureira, NOME_PARTE, PARTES, Ticket, dataBrasilia, formatarData, for
 
 type OrdemAndamento = "prazo" | "progresso-desc" | "progresso-asc";
 const CHAVE_ORDEM_ANDAMENTO = "kanban-ordem-andamento";
+// eficiência da equipe usada no tempo de cada coluna (100% = tempo padrão), lembrada neste navegador
+type ColunaEficiencia = "aguardando" | "andamento";
+const chaveEficiencia = (col: ColunaEficiencia) => `kanban-eficiencia-${col}`;
 
 // Em andamento sem apontamento há mais dias que isso ganha o alerta de parada
 const DIAS_ALERTA = 3;
@@ -44,6 +47,22 @@ export default function ProducaoPage() {
     setOrdemAndamento(v);
     try {
       localStorage.setItem(CHAVE_ORDEM_ANDAMENTO, v);
+    } catch {}
+  }
+  const [eficiencias, setEficiencias] = useState<Record<ColunaEficiencia, string>>({ aguardando: "100", andamento: "100" });
+  useEffect(() => {
+    try {
+      const ler = (col: ColunaEficiencia) => {
+        const salvo = localStorage.getItem(chaveEficiencia(col));
+        return salvo && Number(salvo) > 0 ? salvo : "100";
+      };
+      setEficiencias({ aguardando: ler("aguardando"), andamento: ler("andamento") });
+    } catch {}
+  }, []);
+  function mudarEficiencia(col: ColunaEficiencia, v: string) {
+    setEficiencias((e) => ({ ...e, [col]: v }));
+    try {
+      if (Number(v) > 0) localStorage.setItem(chaveEficiencia(col), v);
     } catch {}
   }
   const [capacidadeDia, setCapacidadeDia] = useState(0); // minutos que a equipe costura num dia
@@ -154,7 +173,11 @@ export default function ProducaoPage() {
           const conjuntos = lista.reduce((s, c) => s + (c.conjuntos ?? c.pecas), 0);
           // em andamento conta só o que falta costurar (cupons ainda não apontados), como o "Fila hoje" do Dashboard
           const faltaCosturar = col.id === "andamento";
-          const minutos = lista.reduce((s, c) => s + (faltaCosturar ? Math.max(0, c.minutos - c.minutosApontados) : c.minutos), 0);
+          const minutosPadrao = lista.reduce((s, c) => s + (faltaCosturar ? Math.max(0, c.minutos - c.minutosApontados) : c.minutos), 0);
+          // a 50% de eficiência, 1 hora de tempo padrão leva 2 horas de verdade
+          const colEf: ColunaEficiencia | null = col.id === "finalizado" ? null : col.id;
+          const ef = colEf && Number(eficiencias[colEf]) > 0 ? Number(eficiencias[colEf]) : 100;
+          const minutos = (minutosPadrao * 100) / ef;
           return (
             <section key={col.id} className="kanban-coluna" data-situacao={col.id} aria-label={col.titulo}>
               <header className="kanban-cabecalho">
@@ -163,17 +186,34 @@ export default function ProducaoPage() {
                     {col.titulo}
                     <span className="contagem">{lista.length}</span>
                   </h2>
-                  {col.id === "andamento" && (
-                    <select
-                      className="kanban-ordem"
-                      aria-label="Ordenar Em andamento"
-                      value={ordemAndamento}
-                      onChange={(e) => mudarOrdemAndamento(e.target.value as OrdemAndamento)}
-                    >
-                      <option value="prazo">Ordem: prazo</option>
-                      <option value="progresso-desc">Progresso: maior primeiro</option>
-                      <option value="progresso-asc">Progresso: menor primeiro</option>
-                    </select>
+                  {colEf && (
+                    <div className="kanban-controles">
+                      {col.id === "andamento" && (
+                        <select
+                          className="kanban-ordem"
+                          aria-label="Ordenar Em andamento"
+                          value={ordemAndamento}
+                          onChange={(e) => mudarOrdemAndamento(e.target.value as OrdemAndamento)}
+                        >
+                          <option value="prazo">Ordem: prazo</option>
+                          <option value="progresso-desc">Maior progresso</option>
+                          <option value="progresso-asc">Menor progresso</option>
+                        </select>
+                      )}
+                      <label className="kanban-eficiencia num" title="Eficiência da equipe usada no cálculo do tempo">
+                        <input
+                          type="number"
+                          min={1}
+                          max={200}
+                          step={1}
+                          placeholder="100"
+                          value={eficiencias[colEf]}
+                          onChange={(e) => mudarEficiencia(colEf, e.target.value)}
+                          aria-label={`Eficiência da equipe usada no tempo de ${col.titulo}, em porcentagem`}
+                        />
+                        %
+                      </label>
+                    </div>
                   )}
                 </div>
                 <span className="kanban-pecas num">
