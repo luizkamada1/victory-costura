@@ -3428,3 +3428,59 @@ input[type="number"]::-webkit-inner-spin-button {
   color: var(--tinta-3);
   white-space: nowrap;
 }
+
+/* Erros de costura */
+.erro-busca {
+  max-width: 480px;
+  margin-bottom: 14px;
+}
+
+.erro-busca-linha {
+  display: flex;
+  gap: 8px;
+}
+
+.grade-erro {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.grade-erro .erro-observacao {
+  grid-column: span 2;
+}
+
+.erro-acao {
+  display: flex;
+  align-items: flex-end;
+}
+
+@media (min-width: 761px) {
+  .erro-linha {
+    grid-template-columns: minmax(0, 1.2fr) minmax(40px, 1fr) 92px;
+  }
+}
+
+.erros-dupla {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 0 18px;
+  align-items: start;
+}
+
+.sql-aviso {
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 12px;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+@media (max-width: 760px) {
+  .grade-erro {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .grade-erro .erro-observacao {
+    grid-column: auto;
+  }
+}

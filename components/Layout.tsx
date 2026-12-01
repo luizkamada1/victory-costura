@@ -8,6 +8,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ChevronsLeft,
+  ClipboardX,
   LayoutDashboard,
   KanbanSquare,
   Menu,
@@ -30,6 +31,7 @@ const MENU: { grupo: string; itens: ItemMenu[] }[] = [
       { href: "/producao", rotulo: "Produção", icone: KanbanSquare },
       { href: "/apontamento", rotulo: "Apontamento", icone: ScanBarcode },
       { href: "/tickets", rotulo: "Tickets", icone: Ticket },
+      { href: "/erros", rotulo: "Erros de costura", icone: ClipboardX },
     ],
   },
   {

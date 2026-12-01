@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
     const supabase = getSupabaseServer();
     const { data: atual, error: erroBusca } = await supabase
       .from("ticket_operacoes")
-      .select("id, nome_operacao, costureira_id, data_producao, costureiras(nome)")
+      .select("id, nome_operacao, costureira_id, data_producao, costureiras!costureira_id(nome)")
       .eq("id", id)
       .maybeSingle();
     if (erroBusca) throw erroBusca;

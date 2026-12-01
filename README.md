@@ -50,6 +50,7 @@ npm run dev
 5. **Tickets** — OP, referência, cor, parte e quantidade por tamanho; os tickets abrem prontos para imprimir.
 6. **Apontamento** — selecione a costureira e a data e escaneie os cupons que ela entregou.
 7. **Eficiência** — ranking por período, detalhe por dia e exportação para Excel.
+8. **Erros de costura** — o acabamento registra as peças com erro; quem costurou vem do cupom apontado.
 
 O código de barras de cada cupom é um número de 8 dígitos (Code 128) e funciona com
 qualquer leitor USB comum, que age como teclado.

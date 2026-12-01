@@ -15,7 +15,8 @@ import ConsertoOficinas, { ResumoConsertos } from "@/components/ConsertoOficinas
 import MaquinasCostureiras from "@/components/MaquinasCostureiras";
 import SeletorCostureiras from "@/components/SeletorCostureiras";
 import type { ResumoPecas } from "@/lib/pecas";
-import { DIAS_SEMANA, corEficiencia, diaSemana, formatarData, formatarMinutos, hojeISO } from "@/lib/producao";
+import { PRESETS, periodo } from "@/lib/periodos";
+import { DIAS_SEMANA, corEficiencia, diaSemana, formatarData, formatarMinutos } from "@/lib/producao";
 
 // Eficiência   = produzido ÷ disponível (jornada menos as ausências dela): rende bem quando está presente?
 // Produtividade = produzido ÷ previsto (jornada sem descontar as ausências): quanto entregou do que se esperava?
@@ -45,46 +46,6 @@ type Linha = {
   dias: Dia[];
   maquinas?: { maquina: string; minutos: number }[];
 };
-
-function somarDias(iso: string, dias: number) {
-  const d = new Date(iso + "T00:00:00Z");
-  d.setUTCDate(d.getUTCDate() + dias);
-  return d.toISOString().slice(0, 10);
-}
-
-function periodo(preset: string): [string, string] {
-  const hoje = hojeISO();
-  const [a, m] = hoje.split("-").map(Number);
-  switch (preset) {
-    case "ontem":
-      return [somarDias(hoje, -1), somarDias(hoje, -1)];
-    case "semana":
-      return [somarDias(hoje, -((diaSemana(hoje) + 6) % 7)), hoje];
-    case "semana-passada": {
-      // segunda a domingo da semana anterior
-      const segunda = somarDias(hoje, -((diaSemana(hoje) + 6) % 7) - 7);
-      return [segunda, somarDias(segunda, 6)];
-    }
-    case "mes":
-      return [`${hoje.slice(0, 7)}-01`, hoje];
-    case "mes-passado": {
-      const inicio = new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 10);
-      const fim = new Date(Date.UTC(a, m - 1, 0)).toISOString().slice(0, 10);
-      return [inicio, fim];
-    }
-    default:
-      return [hoje, hoje];
-  }
-}
-
-const PRESETS: [string, string][] = [
-  ["hoje", "Hoje"],
-  ["ontem", "Ontem"],
-  ["semana", "Esta semana"],
-  ["semana-passada", "Semana passada"],
-  ["mes", "Este mês"],
-  ["mes-passado", "Mês passado"],
-];
 
 // "1" = o usuário deixou o resumo aberto; sem nada salvo, começa fechado
 const CHAVE_RESUMO = "costura:eficiencia-resumo-aberto";

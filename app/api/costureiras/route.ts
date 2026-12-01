@@ -85,6 +85,9 @@ export async function DELETE(req: NextRequest) {
       );
     }
     const { error } = await supabase.from("costureiras").delete().eq("id", id);
+    if (error?.code === "23503") {
+      return respostaErro(new Error("Essa costureira tem erros de costura registrados. Desative-a em vez de excluir."), 400);
+    }
     if (error) throw error;
     return NextResponse.json({ ok: true });
   } catch (err) {

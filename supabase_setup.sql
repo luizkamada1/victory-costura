@@ -141,3 +141,25 @@ alter table costureiras add column if not exists maquinas text[] not null defaul
 
 -- Cadastros de apoio (teste, operação de botão): apontam cupons, mas ficam fora dos indicadores
 alter table costureiras add column if not exists nos_indicadores boolean not null default true;
+
+-- Erros de costura registrados pelo acabamento. costureira_id só é usado quando ela foi escolhida
+-- à mão; com cupom, quem costurou vem do apontamento do cupom.
+create table if not exists erros_costura (
+  id bigint generated always as identity primary key,
+  data date not null,
+  op text,
+  referencia text,
+  nome_item text,
+  cor text,
+  tamanho text,
+  parte text,
+  nome_operacao text,
+  ticket_operacao_id bigint references ticket_operacoes(id) on delete set null,
+  costureira_id bigint references costureiras(id) on delete restrict,
+  tipo text not null,
+  quantidade integer not null check (quantidade > 0),
+  observacao text,
+  created_at timestamptz default now()
+);
+create index if not exists idx_erros_costura_data on erros_costura (data);
+alter table erros_costura enable row level security;
