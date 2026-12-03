@@ -45,6 +45,8 @@ export type CartaoOP = {
   cores: string[];
   pecas: number; // cada parte conta como peça (como no Dashboard)
   conjuntos: number; // pijamas: a maior quantidade entre as partes
+  pecasFaltam: number; // peças das partes de ticket que ainda têm cupom sem apontar
+  conjuntosFaltam: number;
   tickets: number;
   cupons: number;
   cuponsApontados: number;
@@ -92,7 +94,7 @@ export async function GET() {
       cuponsPorTicket.set(c.ticket_id, lista);
     }
 
-    type Acumulado = CartaoOP & { _pecasParte: Record<string, number> };
+    type Acumulado = CartaoOP & { _pecasParte: Record<string, number>; _faltamParte: Record<string, number> };
     const porOP = new Map<string, Acumulado>();
     for (const t of tickets) {
       const op = t.op.trim();
@@ -109,6 +111,8 @@ export async function GET() {
           cores: [],
           pecas: 0,
           conjuntos: 0,
+          pecasFaltam: 0,
+          conjuntosFaltam: 0,
           tickets: 0,
           cupons: 0,
           cuponsApontados: 0,
@@ -119,6 +123,7 @@ export async function GET() {
           primeiroApontamento: null,
           ultimoApontamento: null,
           _pecasParte: {},
+          _faltamParte: {},
         } as Acumulado);
       const junta = (lista: string[], v: string | null | undefined) => {
         if (v && !lista.includes(v)) lista.push(v);
@@ -133,7 +138,14 @@ export async function GET() {
       // peças: a mesma peça pode ter um ticket da parte de cima e outro da de baixo; conta a parte com mais peças
       for (const p of t.partes ?? []) cartao._pecasParte[p] = (cartao._pecasParte[p] ?? 0) + t.quantidade;
 
-      for (const c of cuponsPorTicket.get(t.id) ?? []) {
+      // a parte do ticket só sai da conta de peças quando todos os cupons dela forem apontados
+      const cuponsDoTicket = cuponsPorTicket.get(t.id) ?? [];
+      for (const p of t.partes ?? []) {
+        if (cuponsDoTicket.some((c) => c.parte === p && c.costureira_id === null)) {
+          cartao._faltamParte[p] = (cartao._faltamParte[p] ?? 0) + t.quantidade;
+        }
+      }
+      for (const c of cuponsDoTicket) {
         const min = Number(c.minutos_total) || 0;
         const apontado = c.costureira_id !== null;
         cartao.cupons += 1;
@@ -167,9 +179,11 @@ export async function GET() {
     const hoje = dataBrasilia();
     const limiteFinalizadas = new Date(Date.parse(hoje + "T00:00:00Z") - DIAS_FINALIZADAS * 86400000).toISOString().slice(0, 10);
     const cartoes: CartaoOP[] = [];
-    for (const { _pecasParte, ...c } of Array.from(porOP.values())) {
+    for (const { _pecasParte, _faltamParte, ...c } of Array.from(porOP.values())) {
       c.pecas = Object.values(_pecasParte).reduce((s, v) => s + v, 0);
       c.conjuntos = Math.max(0, ...Object.values(_pecasParte));
+      c.pecasFaltam = Object.values(_faltamParte).reduce((s, v) => s + v, 0);
+      c.conjuntosFaltam = Math.max(0, ...Object.values(_faltamParte));
       c.situacao =
         c.cupons > 0 && c.cuponsApontados === c.cupons ? "finalizado" : c.cuponsApontados > 0 ? "andamento" : "aguardando";
       if (c.situacao === "finalizado" && c.ultimoApontamento && dataBrasilia(c.ultimoApontamento) < limiteFinalizadas) continue;

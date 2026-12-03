@@ -169,10 +169,14 @@ export default function ProducaoPage() {
       <div className="kanban" aria-busy={carregando}>
         {COLUNAS.map((col) => {
           const lista = ordenar(col.id, visiveis.filter((c) => c.situacao === col.id));
-          const pecas = lista.reduce((s, c) => s + c.pecas, 0);
-          const conjuntos = lista.reduce((s, c) => s + (c.conjuntos ?? c.pecas), 0);
-          // em andamento conta só o que falta costurar (cupons ainda não apontados), como o "Fila hoje" do Dashboard
+          // em andamento conta só o que falta costurar (cupons ainda não apontados), como o "Fila hoje" do Dashboard;
+          // nas peças, a parte de um ticket sai da conta quando todos os cupons dela forem apontados
           const faltaCosturar = col.id === "andamento";
+          const pecas = lista.reduce((s, c) => s + (faltaCosturar ? c.pecasFaltam ?? c.pecas : c.pecas), 0);
+          const conjuntos = lista.reduce(
+            (s, c) => s + (faltaCosturar ? c.conjuntosFaltam ?? c.conjuntos ?? c.pecas : c.conjuntos ?? c.pecas),
+            0
+          );
           const minutosPadrao = lista.reduce((s, c) => s + (faltaCosturar ? Math.max(0, c.minutos - c.minutosApontados) : c.minutos), 0);
           // a 50% de eficiência, 1 hora de tempo padrão leva 2 horas de verdade
           const colEf: ColunaEficiencia | null = col.id === "finalizado" ? null : col.id;
@@ -219,13 +223,13 @@ export default function ProducaoPage() {
                 <span className="kanban-pecas num">
                   {pecas.toLocaleString("pt-BR")} <span className="fraco">peças</span>
                   <span className="kanban-conjuntos">
+                    {faltaCosturar && "faltam "}
                     {conjuntos !== pecas && (
                       <>
                         <span>{conjuntos.toLocaleString("pt-BR")} conj.</span> ·{" "}
                       </>
                     )}
                     <span>
-                      {faltaCosturar && "faltam "}
                       {formatarMinutos(minutos)}
                       {capacidadeDia > 0 &&
                         ` · ${(minutos / capacidadeDia).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${
