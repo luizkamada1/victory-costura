@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buscarTodos, emBlocos } from "@/lib/producao-api";
-import { Parte } from "@/lib/producao";
+import { Parte, diaSemana } from "@/lib/producao";
 
 // o que ficou pronto num dia, por OP + referência + cor
 export type ItemDoDia = {
@@ -21,7 +21,58 @@ export type PecasDia = {
   superior: number;
   inferior: number;
   itens?: ItemDoDia[];
+  ate?: string; // na visão por semana: último dia da semana (data = primeiro), dentro do período
 };
+
+const somarDias = (iso: string, dias: number) => {
+  const d = new Date(iso + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+};
+// segunda-feira da semana do dia
+export const segundaDa = (iso: string) => somarDias(iso, -((diaSemana(iso) + 6) % 7));
+
+/** Junta os dias por semana (segunda a domingo), cortando a primeira e a última no período. */
+export function porSemana(dias: PecasDia[], inicio: string, fim: string): PecasDia[] {
+  const semanas = new Map<string, PecasDia & { _itens: Map<string, ItemDoDia> }>();
+  for (const d of dias) {
+    const seg = segundaDa(d.data);
+    const s =
+      semanas.get(seg) ??
+      {
+        data: seg < inicio ? inicio : seg,
+        ate: somarDias(seg, 6) > fim ? fim : somarDias(seg, 6),
+        pecas: 0,
+        conjuntos: 0,
+        superior: 0,
+        inferior: 0,
+        _itens: new Map<string, ItemDoDia>(),
+      };
+    s.pecas += d.pecas;
+    s.conjuntos += d.conjuntos;
+    s.superior += d.superior;
+    s.inferior += d.inferior;
+    for (const i of d.itens ?? []) {
+      const k = [i.op, i.referencia, i.cor ?? ""].join("|");
+      const atual = s._itens.get(k) ?? { ...i, tamanhos: [], superior: 0, inferior: 0, pecas: 0, conjuntos: 0 };
+      atual.superior += i.superior;
+      atual.inferior += i.inferior;
+      atual.pecas += i.pecas;
+      atual.conjuntos += i.conjuntos;
+      for (const t of i.tamanhos) if (!atual.tamanhos.includes(t)) atual.tamanhos.push(t);
+      s._itens.set(k, atual);
+    }
+    semanas.set(seg, s);
+  }
+  return Array.from(semanas.values())
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .map(({ _itens, ...s }) => ({
+      ...s,
+      itens: Array.from(_itens.values()).sort(
+        (a, b) => a.op.localeCompare(b.op, "pt-BR", { numeric: true }) || a.referencia.localeCompare(b.referencia) || (a.cor ?? "").localeCompare(b.cor ?? "")
+      ),
+    }));
+}
 export type PecasReferencia = { referencia: string; nome: string | null; pecas: number };
 export type ResumoPecas = { porDia: PecasDia[]; porReferencia: PecasReferencia[]; total: number; totalConjuntos: number };
 

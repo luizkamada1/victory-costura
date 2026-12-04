@@ -9,6 +9,7 @@ const ALTURA_UTIL = 132;
 const M = { topo: 22, direita: 56, baixo: 28, esquerda: 44 };
 const diaMes = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const n = (v: number) => v.toLocaleString("pt-BR");
+const quando = (d: PecasDia) => (d.ate ? `Semana de ${diaMes(d.data)} a ${diaMes(d.ate)}` : diaMes(d.data));
 
 // escala "redonda" para o eixo: 1, 2, 2.5 ou 5 × 10^k
 function passoBonito(max: number) {
@@ -99,7 +100,7 @@ export default function GraficoPecas({ dias, carregando }: { dias: PecasDia[]; c
               role="button"
               tabIndex={0}
               className="barra-clicavel"
-              aria-label={`${diaMes(p.data)}: ${n(p.pecas)} peças. Ver quais peças ficaram prontas`}
+              aria-label={`${quando(p)}: ${n(p.pecas)} peças. Ver quais peças ficaram prontas`}
               style={{ opacity: ativo !== null && ativo !== i ? 0.5 : 1, transition: "opacity 120ms ease" }}
             >
               <rect x={M.esquerda + faixa * i} y={M.topo} width={faixa} height={ALTURA_UTIL} fill="transparent" />
@@ -150,7 +151,7 @@ export default function GraficoPecas({ dias, carregando }: { dias: PecasDia[]; c
           <strong>{n(d.pecas)} peças</strong>
           <strong>{n(d.conjuntos ?? 0)} conj.</strong>
           <span>
-            {diaMes(d.data)} · {DIAS_SEMANA[diaSemana(d.data)]}
+            {d.ate ? `${diaMes(d.data)} a ${diaMes(d.ate)}` : `${diaMes(d.data)} · ${DIAS_SEMANA[diaSemana(d.data)]}`}
           </span>
           <span>{n(d.superior)} Sup</span>
           <span>{n(d.inferior)} Inf</span>

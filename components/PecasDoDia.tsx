@@ -40,7 +40,9 @@ export default function PecasDoDia({ dia, onFechar }: { dia: PecasDia; onFechar:
         <div className="modal-cabecalho">
           <div>
             <h2>
-              Peças prontas em {formatarData(dia.data)} · {DIAS_SEMANA[diaSemana(dia.data)]}
+              {dia.ate
+                ? `Peças prontas de ${formatarData(dia.data)} a ${formatarData(dia.ate)}`
+                : `Peças prontas em ${formatarData(dia.data)} · ${DIAS_SEMANA[diaSemana(dia.data)]}`}
             </h2>
             <p className="bloco-descricao num">
               {n(dia.pecas)} peças · {n(dia.conjuntos)} conj. · {n(dia.superior)} Sup · {n(dia.inferior)} Inf
@@ -78,7 +80,7 @@ export default function PecasDoDia({ dia, onFechar }: { dia: PecasDia; onFechar:
             </tbody>
             <tfoot>
               <tr className="total">
-                <td colSpan={4}>{tabela.filtrando ? "Total filtrado" : "Total do dia"}</td>
+                <td colSpan={4}>{tabela.filtrando ? "Total filtrado" : dia.ate ? "Total da semana" : "Total do dia"}</td>
                 <td className="direita num">{n(soma("superior"))}</td>
                 <td className="direita num">{n(soma("inferior"))}</td>
                 <td className="direita num">{n(soma("pecas"))}</td>

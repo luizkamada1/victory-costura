@@ -14,7 +14,7 @@ import CapacidadeCostura from "@/components/CapacidadeCostura";
 import ConsertoOficinas, { ResumoConsertos } from "@/components/ConsertoOficinas";
 import MaquinasCostureiras from "@/components/MaquinasCostureiras";
 import SeletorCostureiras from "@/components/SeletorCostureiras";
-import type { ResumoPecas } from "@/lib/pecas";
+import { type ResumoPecas, porSemana, segundaDa } from "@/lib/pecas";
 import { PRESETS, periodo } from "@/lib/periodos";
 import { DIAS_SEMANA, corEficiencia, diaSemana, formatarData, formatarMinutos } from "@/lib/producao";
 
@@ -80,6 +80,8 @@ export default function DashboardPage() {
   // costureiras do gráfico por dia (nenhuma = equipe)
   const [costureirasGrafico, setCostureirasGrafico] = useState<number[]>([]);
   const [ordemBarras, setOrdemBarras] = useState<Ordem>("eficiencia");
+  // gráfico de peças por dia ou por semana (por semana só quando o período passa de uma semana)
+  const [pecasPor, setPecasPor] = useState<"dia" | "semana">("dia");
 
   // lembra neste navegador se o resumo foi aberto
   useEffect(() => {
@@ -188,6 +190,10 @@ export default function DashboardPage() {
   const pontosGrafico = apurados(Array.from(porDia.values()));
   const nomeGrafico =
     escolhidas.length === 1 ? escolhidas[0].nome : escolhidas.length > 1 ? `${escolhidas.length} costureiras` : undefined;
+
+  const podeSemana = !!inicio && !!fim && segundaDa(inicio) !== segundaDa(fim);
+  const pecasSemanal = podeSemana && pecasPor === "semana";
+  const barrasPecas = pecasSemanal ? porSemana(pecas?.porDia ?? [], inicio, fim) : pecas?.porDia ?? [];
 
   async function exportar() {
     const XLSX = await import("xlsx");
@@ -381,8 +387,22 @@ export default function DashboardPage() {
             </section>
 
             <section className="bloco" aria-busy={carregando}>
-              <div className="bloco-cabecalho">
-                <h2>Peças por dia</h2>
+              <div className="bloco-cabecalho" style={{ flexWrap: "wrap", rowGap: 6 }}>
+                <h2>{pecasSemanal ? "Peças por semana" : "Peças por dia"}</h2>
+                {podeSemana && (
+                  <div className="periodo-fichas fichas-agrupar" role="group" aria-label="Agrupar as peças por">
+                    {(
+                      [
+                        ["dia", "Dia"],
+                        ["semana", "Semana"],
+                      ] as const
+                    ).map(([id, rotulo]) => (
+                      <button key={id} type="button" className="ficha" aria-pressed={pecasPor === id} onClick={() => setPecasPor(id)}>
+                        {rotulo}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {!!pecas?.total && (
                   <span className="fraco num" style={{ fontSize: 13 }}>
                     {pecas.total.toLocaleString("pt-BR")} peças · <strong style={{ color: "var(--tinta)" }}>{(pecas.totalConjuntos ?? 0).toLocaleString("pt-BR")} conjuntos</strong>
@@ -397,7 +417,7 @@ export default function DashboardPage() {
                   <i className="legenda-linha-conjuntos" /> Conjuntos prontos
                 </span>
               </div>
-              <GraficoPecas dias={pecas?.porDia ?? []} carregando={carregando} />
+              <GraficoPecas dias={barrasPecas} carregando={carregando} />
             </section>
           </div>
 
