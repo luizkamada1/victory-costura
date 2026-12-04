@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseServer } from "@/lib/supabase";
-import { respostaErro } from "@/lib/producao-api";
-import { PARTES, Parte } from "@/lib/producao";
+import { buscarTodos, carregarAjustes, emBlocos, respostaErro } from "@/lib/producao-api";
+import { PARTES, Parte, fatorGrade } from "@/lib/producao";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,7 +44,46 @@ export async function POST(req: NextRequest) {
         .update({ maquina: linha.maquina })
         .eq("operacao_id", body.id);
       if (erroCupons) throw erroCupons;
-      return NextResponse.json({ ok: true, id: Number(body.id) });
+
+      // a pedido: os cupons ainda não apontados passam a usar o tempo novo (com o ajuste da grade do item);
+      // os apontados nunca mudam, para não mexer na eficiência já calculada
+      let atualizados = 0;
+      if (body.atualizar_pendentes) {
+        const { ajustes } = await carregarAjustes(supabase);
+        type Pendente = { id: number; quantidade: number; tickets: { itens: { grades: string[] | null } | null } | null };
+        const pendentes = await buscarTodos<Pendente>(
+          (de, ate) =>
+            supabase
+              .from("ticket_operacoes")
+              .select("id, quantidade, tickets(itens(grades))")
+              .eq("operacao_id", body.id)
+              .is("costureira_id", null)
+              .order("id")
+              .range(de, ate) as unknown as PromiseLike<{ data: Pendente[] | null; error: unknown }>
+        );
+        // agrupa os que ficam com o mesmo tempo e a mesma quantidade, para gravar de uma vez
+        const grupos = new Map<string, { tempo: number; total: number; ids: number[] }>();
+        for (const c of pendentes) {
+          const t = Math.round(tempo * fatorGrade(c.tickets?.itens?.grades ?? [], ajustes) * 10000) / 10000;
+          const total = Math.round(t * c.quantidade * 10000) / 10000;
+          const g = grupos.get(`${t}|${total}`) ?? { tempo: t, total, ids: [] };
+          g.ids.push(c.id);
+          grupos.set(`${t}|${total}`, g);
+        }
+        for (const g of Array.from(grupos.values())) {
+          for (const bloco of emBlocos(g.ids)) {
+            const { data, error } = await supabase
+              .from("ticket_operacoes")
+              .update({ tempo_minutos: g.tempo, minutos_total: g.total })
+              .in("id", bloco)
+              .is("costureira_id", null)
+              .select("id");
+            if (error) throw error;
+            atualizados += data?.length ?? 0;
+          }
+        }
+      }
+      return NextResponse.json({ ok: true, id: Number(body.id), atualizados });
     }
     const { data, error } = await supabase.from("operacoes").insert(linha).select("id").single();
     if (error) throw error;

@@ -7,7 +7,8 @@ import { useTabela } from "@/components/Tabela";
 import { TituloRecolhivel } from "@/components/Recolhivel";
 import { AJUSTES_PADRAO, AjustesGrade, GRADES, NOME_PARTE, Operacao, PARTES, Parte, fatorGrade } from "@/lib/producao";
 
-type Form = { id?: number; nome: string; tempo_minutos: string; maquina: string; parte: Parte };
+// tempoOriginal: o tempo ao começar a editar, para saber se ele mudou
+type Form = { id?: number; nome: string; tempo_minutos: string; maquina: string; parte: Parte; tempoOriginal?: number };
 const VAZIO: Form = { nome: "", tempo_minutos: "", maquina: "", parte: "superior" };
 
 // 3 casas fixas: os tempos ajustados por grade (ex: 0,495) alinham pela vírgula com os cadastrados
@@ -18,6 +19,9 @@ export default function OperacoesPage() {
   const [form, setForm] = useState<Form>(VAZIO);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [sucesso, setSucesso] = useState<string | null>(null);
+  // ao mudar o tempo: os cupons ainda não apontados passam a usar o tempo novo
+  const [atualizarPendentes, setAtualizarPendentes] = useState(true);
   const [ajustes, setAjustes] = useState<AjustesGrade>({ ...AJUSTES_PADRAO });
 
   async function carregar() {
@@ -39,11 +43,25 @@ export default function OperacoesPage() {
     e.preventDefault();
     setSalvando(true);
     setErro(null);
+    setSucesso(null);
     try {
-      await api("/api/operacoes", {
+      const r = await api<{ atualizados?: number }>("/api/operacoes", {
         method: "POST",
-        body: JSON.stringify({ ...form, tempo_minutos: Number(form.tempo_minutos.replace(",", ".")) }),
+        body: JSON.stringify({
+          ...form,
+          tempo_minutos: Number(form.tempo_minutos.replace(",", ".")),
+          atualizar_pendentes: tempoMudou && atualizarPendentes,
+        }),
       });
+      if (tempoMudou) {
+        setSucesso(
+          atualizarPendentes
+            ? r.atualizados
+              ? `Tempo de "${form.nome}" alterado. ${r.atualizados} ${r.atualizados === 1 ? "cupom ainda não apontado passou" : "cupons ainda não apontados passaram"} a usar o tempo novo.`
+              : `Tempo de "${form.nome}" alterado. Não havia cupom pendente dessa operação para atualizar.`
+            : `Tempo de "${form.nome}" alterado. Vale para os tickets gerados daqui em diante.`
+        );
+      }
       // mantém parte e máquina para agilizar o cadastro em sequência
       setForm({ ...VAZIO, parte: form.parte, maquina: form.id ? "" : form.maquina });
       await carregar();
@@ -72,16 +90,21 @@ export default function OperacoesPage() {
       tempo_minutos: String(o.tempo_minutos).replace(".", ","),
       maquina: o.maquina ?? "",
       parte: o.parte,
+      tempoOriginal: o.tempo_minutos,
     });
+    setAtualizarPendentes(true);
+    setSucesso(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const maquinas = Array.from(new Set(operacoes.map((o) => o.maquina).filter(Boolean))) as string[];
   const tempo = Number(form.tempo_minutos.replace(",", "."));
+  const tempoMudou = !!form.id && tempo > 0 && form.tempoOriginal !== undefined && Math.abs(tempo - form.tempoOriginal) > 1e-9;
 
   return (
     <ProducaoLayout titulo="Operações" subtitulo="O que se faz na máquina, quanto tempo leva por peça e em que parte do pijama.">
       {erro && <Aviso tipo="erro">{erro}</Aviso>}
+      {sucesso && <Aviso tipo="ok">{sucesso}</Aviso>}
 
       <form className="bloco" onSubmit={salvar}>
         <div className="bloco-cabecalho">
@@ -130,7 +153,16 @@ export default function OperacoesPage() {
             </select>
           </label>
         </div>
-        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+        {tempoMudou && (
+          <label className="marcar" style={{ marginTop: 4 }}>
+            <input type="checkbox" checked={atualizarPendentes} onChange={(e) => setAtualizarPendentes(e.target.checked)} />
+            <span>
+              Usar o tempo novo também nos cupons já gerados que ainda não foram apontados
+              <span className="fraco"> · os já apontados não mudam</span>
+            </span>
+          </label>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <button type="submit" className="botao botao-primario" disabled={salvando}>
             {!form.id && <Plus size={16} aria-hidden />}
             {salvando ? "Salvando…" : form.id ? "Salvar alterações" : "Adicionar operação"}
