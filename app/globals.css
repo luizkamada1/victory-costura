@@ -3441,6 +3441,24 @@ input[type="number"]::-webkit-inner-spin-button {
   font-size: 12.5px;
 }
 
+/* Operações: levar o tempo novo para os cupons */
+.tempo-cupons {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.tempo-cupons-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.tempo-cupons-linha .entrada-pequena {
+  height: 30px;
+}
+
 /* Erros de costura */
 .erro-busca {
   max-width: 480px;

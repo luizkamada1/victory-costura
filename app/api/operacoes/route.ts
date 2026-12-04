@@ -6,8 +6,41 @@ import { PARTES, Parte, fatorGrade } from "@/lib/producao";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+type CupomOperacao = {
+  id: number;
+  quantidade: number;
+  costureira_id: number | null;
+  data_producao: string | null;
+  tickets: { itens: { grades: string[] | null } | null } | null;
+};
+
+function cuponsDaOperacao(operacaoId: number) {
+  const supabase = getSupabaseServer();
+  return buscarTodos<CupomOperacao>(
+    (de, ate) =>
+      supabase
+        .from("ticket_operacoes")
+        .select("id, quantidade, costureira_id, data_producao, tickets(itens(grades))")
+        .eq("operacao_id", operacaoId)
+        .order("id")
+        .range(de, ate) as unknown as PromiseLike<{ data: CupomOperacao[] | null; error: unknown }>
+  );
+}
+
+// ?impacto=ID&desde=YYYY-MM-DD → quantos cupons da operação mudariam com o tempo novo (antes de confirmar)
+export async function GET(req: NextRequest) {
   try {
+    const impacto = Number(req.nextUrl.searchParams.get("impacto"));
+    if (impacto) {
+      const desde = req.nextUrl.searchParams.get("desde") ?? "";
+      const cupons = await cuponsDaOperacao(impacto);
+      const apontados = cupons.filter((c) => c.costureira_id !== null && (!desde || (c.data_producao ?? "") >= desde));
+      return NextResponse.json({
+        pendentes: cupons.filter((c) => c.costureira_id === null).length,
+        apontados: apontados.length,
+        costureiras: new Set(apontados.map((c) => c.costureira_id)).size,
+      });
+    }
     const supabase = getSupabaseServer();
     const { data, error } = await supabase
       .from("operacoes")
@@ -37,33 +70,26 @@ export async function POST(req: NextRequest) {
     if (body.id) {
       const { error } = await supabase.from("operacoes").update(linha).eq("id", body.id);
       if (error) throw error;
-      // os cupons guardam uma cópia da operação; a máquina acompanha a mudança (o tempo não,
-      // para não mexer na produção já apontada)
+      // os cupons guardam uma cópia da operação; a máquina acompanha a mudança sempre (o tempo, só a pedido)
       const { error: erroCupons } = await supabase
         .from("ticket_operacoes")
         .update({ maquina: linha.maquina })
         .eq("operacao_id", body.id);
       if (erroCupons) throw erroCupons;
 
-      // a pedido: os cupons ainda não apontados passam a usar o tempo novo (com o ajuste da grade do item);
-      // os apontados nunca mudam, para não mexer na eficiência já calculada
+      // a pedido: os cupons passam a usar o tempo novo (com o ajuste da grade do item). Os ainda não apontados
+      // e, se marcado, os já apontados (todos, ou só os apontados a partir de uma data), o que muda a eficiência deles
+      const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(body.apontados_desde ?? "")) ? String(body.apontados_desde) : null;
+      const escolher = (c: CupomOperacao) =>
+        c.costureira_id === null ? !!body.atualizar_pendentes : !!body.atualizar_apontados && (!desde || (c.data_producao ?? "") >= desde);
       let atualizados = 0;
-      if (body.atualizar_pendentes) {
+      let apontadosAtualizados = 0;
+      if (body.atualizar_pendentes || body.atualizar_apontados) {
         const { ajustes } = await carregarAjustes(supabase);
-        type Pendente = { id: number; quantidade: number; tickets: { itens: { grades: string[] | null } | null } | null };
-        const pendentes = await buscarTodos<Pendente>(
-          (de, ate) =>
-            supabase
-              .from("ticket_operacoes")
-              .select("id, quantidade, tickets(itens(grades))")
-              .eq("operacao_id", body.id)
-              .is("costureira_id", null)
-              .order("id")
-              .range(de, ate) as unknown as PromiseLike<{ data: Pendente[] | null; error: unknown }>
-        );
+        const cupons = (await cuponsDaOperacao(Number(body.id))).filter(escolher);
         // agrupa os que ficam com o mesmo tempo e a mesma quantidade, para gravar de uma vez
         const grupos = new Map<string, { tempo: number; total: number; ids: number[] }>();
-        for (const c of pendentes) {
+        for (const c of cupons) {
           const t = Math.round(tempo * fatorGrade(c.tickets?.itens?.grades ?? [], ajustes) * 10000) / 10000;
           const total = Math.round(t * c.quantidade * 10000) / 10000;
           const g = grupos.get(`${t}|${total}`) ?? { tempo: t, total, ids: [] };
@@ -76,14 +102,14 @@ export async function POST(req: NextRequest) {
               .from("ticket_operacoes")
               .update({ tempo_minutos: g.tempo, minutos_total: g.total })
               .in("id", bloco)
-              .is("costureira_id", null)
               .select("id");
             if (error) throw error;
             atualizados += data?.length ?? 0;
           }
         }
+        apontadosAtualizados = cupons.filter((c) => c.costureira_id !== null).length;
       }
-      return NextResponse.json({ ok: true, id: Number(body.id), atualizados });
+      return NextResponse.json({ ok: true, id: Number(body.id), atualizados, apontadosAtualizados });
     }
     const { data, error } = await supabase.from("operacoes").insert(linha).select("id").single();
     if (error) throw error;

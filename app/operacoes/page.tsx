@@ -5,7 +5,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import ProducaoLayout, { Aviso, api, mensagemErro } from "@/components/Layout";
 import { useTabela } from "@/components/Tabela";
 import { TituloRecolhivel } from "@/components/Recolhivel";
-import { AJUSTES_PADRAO, AjustesGrade, GRADES, NOME_PARTE, Operacao, PARTES, Parte, fatorGrade } from "@/lib/producao";
+import { AJUSTES_PADRAO, AjustesGrade, GRADES, NOME_PARTE, Operacao, PARTES, Parte, fatorGrade, formatarData, hojeISO } from "@/lib/producao";
 
 // tempoOriginal: o tempo ao começar a editar, para saber se ele mudou
 type Form = { id?: number; nome: string; tempo_minutos: string; maquina: string; parte: Parte; tempoOriginal?: number };
@@ -22,6 +22,9 @@ export default function OperacoesPage() {
   const [sucesso, setSucesso] = useState<string | null>(null);
   // ao mudar o tempo: os cupons ainda não apontados passam a usar o tempo novo
   const [atualizarPendentes, setAtualizarPendentes] = useState(true);
+  // e os já apontados (muda a eficiência de quem fez); sem data = todos
+  const [atualizarApontados, setAtualizarApontados] = useState(true);
+  const [apontadosDesde, setApontadosDesde] = useState("");
   const [ajustes, setAjustes] = useState<AjustesGrade>({ ...AJUSTES_PADRAO });
 
   async function carregar() {
@@ -41,24 +44,50 @@ export default function OperacoesPage() {
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
-    setSalvando(true);
     setErro(null);
     setSucesso(null);
+    // mexer nos apontados muda a eficiência já calculada: confirma antes, com o tamanho da mudança
+    if (tempoMudou && atualizarApontados) {
+      try {
+        const i = await api<{ apontados: number; costureiras: number }>(
+          `/api/operacoes?impacto=${form.id}${apontadosDesde ? `&desde=${apontadosDesde}` : ""}`
+        );
+        if (
+          i.apontados > 0 &&
+          !confirm(
+            `${i.apontados} ${i.apontados === 1 ? "cupom já apontado" : "cupons já apontados"} de ${i.costureiras} ${
+              i.costureiras === 1 ? "costureira" : "costureiras"
+            } ${apontadosDesde ? `(a partir de ${formatarData(apontadosDesde)}) ` : ""}vão passar a usar o tempo novo, e a eficiência delas nesses dias vai mudar. Continuar?`
+          )
+        )
+          return;
+      } catch (e) {
+        setErro(mensagemErro(e));
+        return;
+      }
+    }
+    setSalvando(true);
     try {
-      const r = await api<{ atualizados?: number }>("/api/operacoes", {
+      const r = await api<{ atualizados?: number; apontadosAtualizados?: number }>("/api/operacoes", {
         method: "POST",
         body: JSON.stringify({
           ...form,
           tempo_minutos: Number(form.tempo_minutos.replace(",", ".")),
           atualizar_pendentes: tempoMudou && atualizarPendentes,
+          atualizar_apontados: tempoMudou && atualizarApontados,
+          apontados_desde: atualizarApontados ? apontadosDesde : "",
         }),
       });
       if (tempoMudou) {
+        const apontados = r.apontadosAtualizados ?? 0;
+        const pendentes = (r.atualizados ?? 0) - apontados;
+        const partes = [
+          atualizarPendentes && `${pendentes} ${pendentes === 1 ? "cupom ainda não apontado" : "cupons ainda não apontados"}`,
+          atualizarApontados && `${apontados} ${apontados === 1 ? "cupom já apontado" : "cupons já apontados"}`,
+        ].filter(Boolean);
         setSucesso(
-          atualizarPendentes
-            ? r.atualizados
-              ? `Tempo de "${form.nome}" alterado. ${r.atualizados} ${r.atualizados === 1 ? "cupom ainda não apontado passou" : "cupons ainda não apontados passaram"} a usar o tempo novo.`
-              : `Tempo de "${form.nome}" alterado. Não havia cupom pendente dessa operação para atualizar.`
+          partes.length
+            ? `Tempo de "${form.nome}" alterado. Passaram a usar o tempo novo: ${partes.join(" e ")}.`
             : `Tempo de "${form.nome}" alterado. Vale para os tickets gerados daqui em diante.`
         );
       }
@@ -93,6 +122,8 @@ export default function OperacoesPage() {
       tempoOriginal: o.tempo_minutos,
     });
     setAtualizarPendentes(true);
+    setAtualizarApontados(true);
+    setApontadosDesde("");
     setSucesso(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -154,13 +185,35 @@ export default function OperacoesPage() {
           </label>
         </div>
         {tempoMudou && (
-          <label className="marcar" style={{ marginTop: 4 }}>
-            <input type="checkbox" checked={atualizarPendentes} onChange={(e) => setAtualizarPendentes(e.target.checked)} />
-            <span>
-              Usar o tempo novo também nos cupons já gerados que ainda não foram apontados
-              <span className="fraco"> · os já apontados não mudam</span>
-            </span>
-          </label>
+          <div className="tempo-cupons">
+            <label className="marcar">
+              <input type="checkbox" checked={atualizarPendentes} onChange={(e) => setAtualizarPendentes(e.target.checked)} />
+              Usar o tempo novo nos cupons já gerados que ainda não foram apontados
+            </label>
+            <div className="tempo-cupons-linha">
+              <label className="marcar">
+                <input type="checkbox" checked={atualizarApontados} onChange={(e) => setAtualizarApontados(e.target.checked)} />
+                E nos cupons já apontados
+              </label>
+              {atualizarApontados && (
+                <label className="marcar fraco">
+                  a partir de
+                  <input
+                    type="date"
+                    className="entrada entrada-pequena"
+                    value={apontadosDesde}
+                    max={hojeISO()}
+                    onChange={(e) => setApontadosDesde(e.target.value)}
+                    aria-label="Mudar os cupons apontados a partir desta data (vazio = todos)"
+                  />
+                  {!apontadosDesde && "(vazio = todos)"}
+                </label>
+              )}
+            </div>
+            {atualizarApontados && (
+              <small className="fraco">A eficiência de quem fez essa operação muda nos dias apontados.</small>
+            )}
+          </div>
         )}
         <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
           <button type="submit" className="botao botao-primario" disabled={salvando}>
