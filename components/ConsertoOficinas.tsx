@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { TituloRecolhivel } from "@/components/Recolhivel";
 import { formatarMinutos } from "@/lib/producao";
 
 export type ResumoConsertos = {
@@ -24,34 +26,42 @@ export default function ConsertoOficinas({
   carregando: boolean;
 }) {
   const maior = Math.max(1, ...consertos.porOficina.map((o) => o.minutos));
+  // começa recolhido: só as horas e o percentual; clicar no título mostra cada oficina
+  const [aberto, setAberto] = useState(false);
   return (
     <section className="bloco" aria-busy={carregando} style={{ opacity: carregando ? 0.5 : 1 }}>
-      <div className="bloco-cabecalho" style={{ alignItems: "flex-start" }}>
+      <div className="bloco-cabecalho" style={{ alignItems: "flex-start", marginBottom: aberto ? undefined : 0 }}>
         <div>
-          <h2>Conserto de oficina</h2>
-          <span className="fraco" style={{ fontSize: 13 }}>
+          <TituloRecolhivel aberto={aberto} onAlternar={() => setAberto((v) => !v)}>
+            Conserto de oficina
+          </TituloRecolhivel>
+          <span className="fraco" style={{ fontSize: 13, display: "block", marginTop: 4 }}>
             <strong className="num" style={{ color: "var(--tinta)" }}>
               {formatarMinutos(consertos.minutos)}
             </strong>{" "}
             consertando serviço de fora
-            {minutosTrabalhados > 0 && <span className="num"> · {pct(consertos.minutos / minutosTrabalhados)} do tempo da costura</span>}
+            {minutosTrabalhados > 0 && (
+              <span className="num"> · {pct(consertos.minutos / minutosTrabalhados)} do tempo da costura</span>
+            )}
           </span>
         </div>
       </div>
-      <div className="conserto-lista">
-        {consertos.porOficina.map((o) => (
-          <div key={o.oficina} className="conserto-linha">
-            <div className="conserto-nome">
-              <span>{o.oficina}</span>
-              {o.costureiras.length > 0 && <small className="fraco">{o.costureiras.join(", ")}</small>}
+      {aberto && (
+        <div className="conserto-lista">
+          {consertos.porOficina.map((o) => (
+            <div key={o.oficina} className="conserto-linha">
+              <div className="conserto-nome">
+                <span>{o.oficina}</span>
+                {o.costureiras.length > 0 && <small className="fraco">{o.costureiras.join(", ")}</small>}
+              </div>
+              <div className="fila-barra conserto-barra" aria-hidden>
+                <span style={{ width: `${(o.minutos / maior) * 100}%` }} />
+              </div>
+              <span className="fila-valor num">{formatarMinutos(o.minutos)}</span>
             </div>
-            <div className="fila-barra conserto-barra" aria-hidden>
-              <span style={{ width: `${(o.minutos / maior) * 100}%` }} />
-            </div>
-            <span className="fila-valor num">{formatarMinutos(o.minutos)}</span>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
