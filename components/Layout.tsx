@@ -95,7 +95,17 @@ export default function ProducaoLayout({
 
   return (
     <div className="casca" data-recolhido={recolhido} data-gaveta={gaveta} data-pronto={pronto}>
-      <aside className="trilho nao-imprimir" aria-label="Menu principal">
+      <aside
+        className="trilho nao-imprimir"
+        aria-label="Menu principal"
+        title={recolhido ? "Clique para abrir o menu" : undefined}
+        onClick={(e) => {
+          // clicar num espaço livre do menu abre ou fecha (links e botões continuam normais; no celular é gaveta)
+          if ((e.target as HTMLElement).closest("a, button")) return;
+          if (window.matchMedia("(max-width: 860px)").matches) return;
+          alternar();
+        }}
+      >
         <Link href="/dashboard" className="trilho-marca">
           <img src="/icon.png" alt="" />
           <div>

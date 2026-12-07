@@ -133,6 +133,17 @@ h3 {
   z-index: 20;
 }
 
+@media (min-width: 861px) {
+  .trilho {
+    cursor: pointer;
+  }
+
+  .trilho a,
+  .trilho button {
+    cursor: pointer;
+  }
+}
+
 .trilho-marca {
   display: flex;
   align-items: center;
