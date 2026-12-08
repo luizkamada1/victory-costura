@@ -16,7 +16,6 @@ const PRESETS_ERROS: [string, string][] = [...PRESETS, ["30dias", "Últimos 30 d
 const n = (v: number) => v.toLocaleString("pt-BR");
 const pecasTexto = (v: number) => `${n(v)} ${v === 1 ? "peça" : "peças"}`;
 const pct = (v: number) => `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
-const SEM_NOME = "Não identificada";
 
 export default function ErrosPage() {
   const [[inicio, fim], setPeriodo] = useState<[string, string]>(periodo("30dias"));
@@ -99,18 +98,7 @@ export default function ErrosPage() {
   // resumo do período
   const erros = dados?.erros ?? [];
   const totalPecas = erros.reduce((s, e) => s + e.quantidade, 0);
-  // registros antigos ainda podem ter a costureira
-  const porCostureira = new Map<string, number>();
-  for (const e of erros) {
-    const id = e.costureira_id === null ? "" : String(e.costureira_id);
-    porCostureira.set(id, (porCostureira.get(id) ?? 0) + e.quantidade);
-  }
-  const nomeDe = new Map(erros.filter((e) => e.costureira_id !== null).map((e) => [String(e.costureira_id), e.costureira ?? ""]));
-  const ranking = Array.from(porCostureira.entries())
-    .filter(([id]) => id)
-    .map(([id, q]) => ({ id, nome: nomeDe.get(id) ?? id, q, costurado: dados?.costurado[id] ?? 0 }));
   const totalCosturado = dados?.totalCosturado ?? 0;
-  const semNome = porCostureira.get("") ?? 0;
 
   return (
     <ProducaoLayout titulo="Erros de costura" subtitulo="O acabamento registra aqui as peças que chegaram com erro.">
@@ -237,8 +225,6 @@ export default function ErrosPage() {
         </div>
       </section>
 
-      {ranking.length > 0 && <ErrosPorCostureira linhas={ranking} semNome={semNome} />}
-
       <section className="bloco" aria-busy={carregando}>
         <div className="bloco-cabecalho">
           <h2>
@@ -281,62 +267,5 @@ export default function ErrosPage() {
         )}
       </section>
     </ProducaoLayout>
-  );
-}
-
-type LinhaCostureira = { id: string; nome: string; q: number; costurado: number };
-
-/** Quanto cada costureira errou: peças com erro ÷ peças que ela costurou no período. */
-function ErrosPorCostureira({ linhas, semNome }: { linhas: LinhaCostureira[]; semNome: number }) {
-  const taxa = (l: LinhaCostureira) => (l.costurado > 0 ? l.q / l.costurado : null);
-  const tabela = useTabela<LinhaCostureira>(
-    linhas,
-    [
-      { id: "nome", titulo: "Costureira", valor: (l) => l.nome },
-      { id: "errou", titulo: "Errou", alinhar: "right", valor: (l) => l.q },
-      { id: "fez", titulo: "Fez", alinhar: "right", valor: (l) => l.costurado },
-      {
-        id: "taxa",
-        titulo: "% de erro",
-        alinhar: "right",
-        valor: (l) => (taxa(l) === null ? null : Math.round(taxa(l)! * 10000) / 100),
-        texto: (l) => (taxa(l) === null ? "—" : pct(taxa(l)!)),
-      },
-    ],
-    { id: "errou", direcao: "desc" }
-  );
-  return (
-    <section className="bloco">
-      <div className="bloco-cabecalho">
-        <div>
-          <h2>Por costureira</h2>
-          <p className="bloco-descricao">Peças que errou, peças que fez no período e o percentual (errou ÷ fez).</p>
-        </div>
-      </div>
-      <div className="tabela-caixa">
-        <table className="tabela tabela-compacta">
-          {tabela.thead}
-          <tbody>
-            {tabela.visiveis.map((l) => (
-              <tr key={l.id}>
-                <td className="forte quebra">{l.nome}</td>
-                <td className="direita num forte">{n(l.q)}</td>
-                <td className="direita num">{l.costurado > 0 ? n(l.costurado) : "—"}</td>
-                <td className="direita num forte">{taxa(l) === null ? "—" : pct(taxa(l)!)}</td>
-              </tr>
-            ))}
-            {semNome > 0 && !tabela.filtrando && (
-              <tr>
-                <td className="fraco">{SEM_NOME}</td>
-                <td className="direita num">{n(semNome)}</td>
-                <td className="direita">—</td>
-                <td className="direita">—</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-        {tabela.rodape}
-      </div>
-    </section>
   );
 }
