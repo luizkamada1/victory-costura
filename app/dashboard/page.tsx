@@ -714,11 +714,8 @@ function OperacoesDoDia({ costureiraId, data }: { costureiraId: number; data: st
     };
   }, [costureiraId, data]);
 
-  if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
-  if (!cupons) return <div className="fraco operacoes-dia-carregando">Carregando as operações…</div>;
-  if (!cupons.length) return <div className="fraco operacoes-dia-carregando">Nenhum cupom apontado neste dia.</div>;
-
-  const lista = [...cupons].sort(
+  // ordem inicial: por OP, peça e a ordem das operações; os títulos ordenam por qualquer coluna
+  const lista = [...(cupons ?? [])].sort(
     (a, b) =>
       (a.ticket?.op ?? "").localeCompare(b.ticket?.op ?? "", "pt-BR", { numeric: true }) ||
       (a.ticket?.referencia ?? "").localeCompare(b.ticket?.referencia ?? "") ||
@@ -727,28 +724,38 @@ function OperacoesDoDia({ costureiraId, data }: { costureiraId: number; data: st
       a.parte.localeCompare(b.parte) * -1 ||
       a.ordem - b.ordem
   );
-  const pecas = lista.reduce((s, c) => s + c.quantidade, 0);
-  const total = lista.reduce((s, c) => s + c.minutos_total, 0);
+  const pijama = (c: CupomDoDia) => [c.ticket?.referencia, c.ticket?.cor, c.ticket?.tamanho].filter(Boolean).join(" · ");
+  const tabela = useTabela<CupomDoDia>(
+    lista,
+    [
+      { id: "op", titulo: "OP", valor: (c) => c.ticket?.op },
+      { id: "pijama", titulo: "Pijama", valor: pijama },
+      { id: "operacao", titulo: "Operação", valor: (c) => `${c.nome_operacao} (${c.parte === "superior" ? "Sup" : "Inf"})` },
+      { id: "maquina", titulo: "Máquina", valor: (c) => c.maquina },
+      { id: "pecas", titulo: "Peças", alinhar: "right", valor: (c) => c.quantidade },
+      { id: "tempo", titulo: "Tempo (min)", alinhar: "right", valor: (c) => c.tempo_minutos },
+      { id: "minutos", titulo: "Minutos", alinhar: "right", valor: (c) => c.minutos_total },
+    ],
+    null,
+    { filtrosAbertos: false }
+  );
+
+  if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
+  if (!cupons) return <div className="fraco operacoes-dia-carregando">Carregando as operações…</div>;
+  if (!cupons.length) return <div className="fraco operacoes-dia-carregando">Nenhum cupom apontado neste dia.</div>;
+
+  const visiveis = tabela.visiveis;
+  const pecas = visiveis.reduce((s, c) => s + c.quantidade, 0);
+  const total = visiveis.reduce((s, c) => s + c.minutos_total, 0);
   return (
+    <>
     <table className="tabela tabela-compacta operacoes-dia">
-      <thead>
-        <tr>
-          <th>OP</th>
-          <th>Pijama</th>
-          <th>Operação</th>
-          <th>Máquina</th>
-          <th className="direita">Peças</th>
-          <th className="direita">Tempo (min)</th>
-          <th className="direita">Minutos</th>
-        </tr>
-      </thead>
+      {tabela.thead}
       <tbody>
-        {lista.map((c) => (
+        {visiveis.map((c) => (
           <tr key={c.id}>
             <td className="num forte">{c.ticket?.op ?? "—"}</td>
-            <td className="quebra">
-              {[c.ticket?.referencia, c.ticket?.cor, c.ticket?.tamanho].filter(Boolean).join(" · ") || "—"}
-            </td>
+            <td className="quebra">{pijama(c) || "—"}</td>
             <td className="quebra">
               {c.nome_operacao} <span className="fraco">({c.parte === "superior" ? "Sup" : "Inf"})</span>
             </td>
@@ -762,7 +769,8 @@ function OperacoesDoDia({ costureiraId, data }: { costureiraId: number; data: st
       <tfoot>
         <tr className="total">
           <td colSpan={4}>
-            {lista.length} {lista.length === 1 ? "cupom" : "cupons"}
+            {visiveis.length} {visiveis.length === 1 ? "cupom" : "cupons"}
+            {tabela.filtrando && <span className="fraco"> (filtrados)</span>}
           </td>
           <td className="direita num">{pecas.toLocaleString("pt-BR")}</td>
           <td />
@@ -770,5 +778,7 @@ function OperacoesDoDia({ costureiraId, data }: { costureiraId: number; data: st
         </tr>
       </tfoot>
     </table>
+    {tabela.rodape}
+    </>
   );
 }

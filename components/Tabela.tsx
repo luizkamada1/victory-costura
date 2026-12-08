@@ -76,11 +76,16 @@ function textoDe<T>(c: Coluna<T>, linha: T) {
  * Ordenação (clique no título: crescente → decrescente → original) e filtro por coluna.
  * Devolve as linhas já filtradas/ordenadas, o <thead> pronto e o rodapé com a contagem.
  */
-export function useTabela<T>(linhas: T[], colunas: Coluna<T>[], ordemInicial: Ordem = null) {
+export function useTabela<T>(
+  linhas: T[],
+  colunas: Coluna<T>[],
+  ordemInicial: Ordem = null,
+  { filtrosAbertos = true }: { filtrosAbertos?: boolean } = {}
+) {
   const [ordem, setOrdem] = useState<Ordem>(ordemInicial);
   const [filtros, setFiltros] = useState<Record<string, string>>({});
-  // a linha de filtros já vem aberta; o botão serve para ocultar
-  const [mostrarFiltros, setMostrarFiltros] = useState(true);
+  // a linha de filtros já vem aberta (salvo tabelas pequenas); o botão serve para ocultar
+  const [mostrarFiltros, setMostrarFiltros] = useState(filtrosAbertos);
   const prefixo = useId();
 
   const visiveis = useMemo(() => {
