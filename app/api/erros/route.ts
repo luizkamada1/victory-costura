@@ -126,10 +126,10 @@ export async function POST(req: NextRequest) {
     const data = String(body.data ?? "");
     const quantidade = Number(body.quantidade);
     const cupomId = Number(body.cupom_id) || null;
-    let tipo = texto(body.tipo);
+    // o acabamento informa só a OP, a quantidade, o dia e a observação; o tipo é opcional
+    let tipo = texto(body.tipo) ?? "";
     if (!ehData(data)) return respostaErro(new Error("Informe a data"), 400);
     if (data > dataBrasilia()) return respostaErro(new Error("Não dá para registrar erro numa data futura"), 400);
-    if (!tipo) return respostaErro(new Error("Informe o tipo de erro"), 400);
     if (!Number.isInteger(quantidade) || quantidade < 1) return respostaErro(new Error("Informe quantas peças estão com erro"), 400);
 
     const supabase = getSupabaseServer();
@@ -158,14 +158,18 @@ export async function POST(req: NextRequest) {
         costureira_id: null,
       };
     } else if (!peca.costureira_id && !peca.op) {
-      return respostaErro(new Error("Informe a OP ou a costureira"), 400);
+      return respostaErro(new Error("Informe a OP"), 400);
+    } else if (peca.op) {
+      const { data: tickets, error } = await supabase.from("tickets").select("id").eq("op", peca.op).limit(1);
+      if (error) throw error;
+      if (!tickets?.length) return respostaErro(new Error(`OP ${peca.op} não encontrada`), 404);
     }
 
     // mesmo tipo escrito com outra caixa ("costura torta") vira o que já existe
     const { data: iguais, error: erroTipo } = await supabase
       .from("erros_costura")
       .select("tipo")
-      .ilike("tipo", tipo.replace(/[\\%_]/g, "\\$&"))
+      .ilike("tipo", tipo ? tipo.replace(/[\\%_]/g, "\\$&") : "")
       .limit(1);
     if (semTabela(erroTipo)) return respostaErro(new Error(`Falta preparar o banco. Rode no Supabase (SQL Editor): ${SQL_ERROS}`), 400);
     if (erroTipo) throw erroTipo;
