@@ -524,7 +524,7 @@ export default function DashboardPage() {
                       <tr className="detalhe">
                         <td colSpan={9} style={{ padding: "8px 20px 16px" }}>
                           {l.dias.length ? (
-                            <DetalheDias dias={l.dias} />
+                            <DetalheDias costureiraId={l.id} dias={l.dias} />
                           ) : (
                             <div className="vazio">Sem jornada nem produção neste período.</div>
                           )}
@@ -586,7 +586,9 @@ function Indicador({ rotulo, dica, valor, classe }: { rotulo: string; dica: stri
   );
 }
 
-function DetalheDias({ dias }: { dias: Dia[] }) {
+function DetalheDias({ costureiraId, dias }: { costureiraId: number; dias: Dia[] }) {
+  // dia aberto: mostra as operações que ela fez nele
+  const [diaAberto, setDiaAberto] = useState<string | null>(null);
   const tabela = useTabela<Dia>(dias, [
     { id: "data", titulo: "Dia", valor: (d) => d.data, texto: (d) => `${formatarData(d.data)} ${DIAS_SEMANA[diaSemana(d.data)]}` },
     { id: "jornada", titulo: "Jornada", alinhar: "right", valor: (d) => d.jornada },
@@ -614,10 +616,33 @@ function DetalheDias({ dias }: { dias: Dia[] }) {
       <table className="tabela">
         {tabela.thead}
         <tbody>
-          {tabela.visiveis.map((d) => (
-            <tr key={d.data}>
+          {tabela.visiveis.map((d) => {
+            const temCupom = d.operacoes > 0;
+            const aberto = temCupom && diaAberto === d.data;
+            return (
+            <Fragment key={d.data}>
+            <tr
+              style={temCupom ? { cursor: "pointer" } : undefined}
+              onClick={temCupom ? () => setDiaAberto(aberto ? null : d.data) : undefined}
+              data-selecionada={aberto}
+              aria-expanded={temCupom ? aberto : undefined}
+              title={temCupom ? (aberto ? "Clique para fechar" : "Clique para ver as operações do dia") : undefined}
+            >
               <td>
-                {formatarData(d.data)} <span className="fraco">{DIAS_SEMANA[diaSemana(d.data)].slice(0, 3)}</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <ChevronRight
+                    size={14}
+                    aria-hidden
+                    style={{
+                      visibility: temCupom ? "visible" : "hidden",
+                      transform: aberto ? "rotate(90deg)" : "none",
+                      transition: "transform 160ms ease-out",
+                    }}
+                  />
+                  <span>
+                    {formatarData(d.data)} <span className="fraco">{DIAS_SEMANA[diaSemana(d.data)].slice(0, 3)}</span>
+                  </span>
+                </span>
               </td>
               <td className="direita">{d.jornada}</td>
               <td
@@ -646,10 +671,104 @@ function DetalheDias({ dias }: { dias: Dia[] }) {
                 )}
               </td>
             </tr>
-          ))}
+            {aberto && (
+              <tr className="detalhe-dia">
+                <td colSpan={8}>
+                  <OperacoesDoDia costureiraId={costureiraId} data={d.data} />
+                </td>
+              </tr>
+            )}
+            </Fragment>
+            );
+          })}
         </tbody>
       </table>
       {tabela.rodape}
     </>
+  );
+}
+
+type CupomDoDia = {
+  id: number;
+  nome_operacao: string;
+  maquina: string | null;
+  parte: "superior" | "inferior";
+  ordem: number;
+  tempo_minutos: number;
+  quantidade: number;
+  minutos_total: number;
+  ticket: { op: string; referencia: string; nome_item: string | null; cor: string | null; tamanho: string | null } | null;
+};
+
+/** Os cupons que a costureira apontou num dia: OP, peça, operação, peças e minutos. */
+function OperacoesDoDia({ costureiraId, data }: { costureiraId: number; data: string }) {
+  const [cupons, setCupons] = useState<CupomDoDia[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    api<{ apontamentos: CupomDoDia[] }>(`/api/apontamentos?costureira_id=${costureiraId}&data=${data}`)
+      .then((r) => vivo && setCupons(r.apontamentos))
+      .catch((e) => vivo && setErro(mensagemErro(e)));
+    return () => {
+      vivo = false;
+    };
+  }, [costureiraId, data]);
+
+  if (erro) return <Aviso tipo="erro">{erro}</Aviso>;
+  if (!cupons) return <div className="fraco operacoes-dia-carregando">Carregando as operações…</div>;
+  if (!cupons.length) return <div className="fraco operacoes-dia-carregando">Nenhum cupom apontado neste dia.</div>;
+
+  const lista = [...cupons].sort(
+    (a, b) =>
+      (a.ticket?.op ?? "").localeCompare(b.ticket?.op ?? "", "pt-BR", { numeric: true }) ||
+      (a.ticket?.referencia ?? "").localeCompare(b.ticket?.referencia ?? "") ||
+      (a.ticket?.cor ?? "").localeCompare(b.ticket?.cor ?? "") ||
+      (a.ticket?.tamanho ?? "").localeCompare(b.ticket?.tamanho ?? "", "pt-BR", { numeric: true }) ||
+      a.parte.localeCompare(b.parte) * -1 ||
+      a.ordem - b.ordem
+  );
+  const pecas = lista.reduce((s, c) => s + c.quantidade, 0);
+  const total = lista.reduce((s, c) => s + c.minutos_total, 0);
+  return (
+    <table className="tabela tabela-compacta operacoes-dia">
+      <thead>
+        <tr>
+          <th>OP</th>
+          <th>Pijama</th>
+          <th>Operação</th>
+          <th>Máquina</th>
+          <th className="direita">Peças</th>
+          <th className="direita">Tempo (min)</th>
+          <th className="direita">Minutos</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lista.map((c) => (
+          <tr key={c.id}>
+            <td className="num forte">{c.ticket?.op ?? "—"}</td>
+            <td className="quebra">
+              {[c.ticket?.referencia, c.ticket?.cor, c.ticket?.tamanho].filter(Boolean).join(" · ") || "—"}
+            </td>
+            <td className="quebra">
+              {c.nome_operacao} <span className="fraco">({c.parte === "superior" ? "Sup" : "Inf"})</span>
+            </td>
+            <td className="quebra">{c.maquina ?? "—"}</td>
+            <td className="direita num">{c.quantidade.toLocaleString("pt-BR")}</td>
+            <td className="direita num">{minutos(c.tempo_minutos)}</td>
+            <td className="direita num forte">{minutos(c.minutos_total)}</td>
+          </tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr className="total">
+          <td colSpan={4}>
+            {lista.length} {lista.length === 1 ? "cupom" : "cupons"}
+          </td>
+          <td className="direita num">{pecas.toLocaleString("pt-BR")}</td>
+          <td />
+          <td className="direita num">{minutos(total)}</td>
+        </tr>
+      </tfoot>
+    </table>
   );
 }

@@ -865,6 +865,28 @@ input[type="checkbox"] {
   background: transparent;
 }
 
+/* dashboard: operações de um dia da costureira, dentro do dia a dia */
+.detalhe .tabela .detalhe-dia > td {
+  height: auto;
+  padding: 4px 0 12px 22px;
+}
+
+.detalhe .operacoes-dia {
+  background: var(--superficie);
+  border-radius: 10px;
+}
+
+.detalhe .operacoes-dia td,
+.detalhe .operacoes-dia th {
+  height: 30px;
+  font-size: 12.5px;
+}
+
+.operacoes-dia-carregando {
+  padding: 8px 4px;
+  font-size: 13px;
+}
+
 /* ───────── faixa da jornada: um segmento por cupom ───────── */
 
 .faixa {
